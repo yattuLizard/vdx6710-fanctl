@@ -1,0 +1,565 @@
+{
+  "test_date_jst": "2026-11-27",
+  "platform": {
+    "model": "Brocade VDX 6710-54",
+    "firmware": "NOS 4.1.3c",
+    "kernel": "2.6.34.6 (PowerPC, big endian)",
+    "python": "3.3.2",
+    "airflow": "port side exhaust",
+    "power": [
+      "supply 1 powered",
+      "supply 2 not powered"
+    ],
+    "fan_groups": 2,
+    "rotor_count": 6,
+    "temperature_sensors": 3
+  },
+  "controller_sha256": "4c5e3498eedeb39e3339f8a2cc19cca006c6b8a8824ecbabff8dba31edfc16ae",
+  "native_boost": {
+    "duration_seconds": 12,
+    "events": [
+      {
+        "enable": 3,
+        "event": "before",
+        "mode": 25,
+        "rpm": [
+          3593,
+          3593,
+          3593,
+          3593,
+          3519,
+          3557
+        ],
+        "temperature": [
+          45,
+          44,
+          42
+        ]
+      },
+      {
+        "enable": 3,
+        "event": "boost",
+        "mode": 153,
+        "rpm": [
+          3593,
+          3593,
+          3593,
+          3593,
+          3483,
+          3557
+        ],
+        "seconds": 0,
+        "temperature": [
+          45,
+          44,
+          42
+        ]
+      },
+      {
+        "enable": 3,
+        "event": "boost",
+        "mode": 153,
+        "rpm": [
+          7857,
+          7857,
+          7677,
+          7857,
+          7507,
+          7677
+        ],
+        "seconds": 2,
+        "temperature": [
+          45,
+          44,
+          42
+        ]
+      },
+      {
+        "enable": 3,
+        "event": "boost",
+        "mode": 153,
+        "rpm": [
+          7677,
+          7857,
+          7857,
+          7857,
+          7677,
+          7677
+        ],
+        "seconds": 5,
+        "temperature": [
+          45,
+          43,
+          42
+        ]
+      },
+      {
+        "enable": 3,
+        "event": "boost",
+        "mode": 153,
+        "rpm": [
+          7677,
+          7857,
+          7677,
+          7677,
+          7677,
+          7677
+        ],
+        "seconds": 8,
+        "temperature": [
+          45,
+          43,
+          42
+        ]
+      },
+      {
+        "enable": 3,
+        "event": "boost",
+        "mode": 153,
+        "rpm": [
+          7677,
+          7857,
+          7677,
+          7857,
+          7677,
+          7677
+        ],
+        "seconds": 12,
+        "temperature": [
+          45,
+          43,
+          42
+        ]
+      },
+      {
+        "enable": 3,
+        "event": "restored",
+        "mode": 25,
+        "rpm": [
+          3593,
+          3593,
+          3633,
+          3593,
+          3519,
+          3557
+        ],
+        "temperature": [
+          45,
+          43,
+          42
+        ]
+      }
+    ]
+  },
+  "initial_temperature_trial": {
+    "requested_seconds": 120,
+    "start_max_celsius": 47,
+    "last_high_sample_seconds": 81.6,
+    "termination": "NOS changed the mode during the requested boost"
+  },
+  "final_temperature_trial": {
+    "preset": "cooling",
+    "requested_seconds": 180,
+    "environment": "detached process with only PATH inherited",
+    "sample_count": 36,
+    "mode_requests": [
+      {
+        "event": "target_change",
+        "requested": "high",
+        "seconds": 0.0,
+        "temperature": 46
+      },
+      {
+        "event": "target_change",
+        "requested": "normal",
+        "seconds": 112.2,
+        "temperature": 43
+      }
+    ],
+    "sample_excerpt": [
+      {
+        "control_byte": 25,
+        "control_temperature": 46,
+        "direction": "FORWARD",
+        "enabled": 3,
+        "event": "sample",
+        "group_min_rpm": [
+          3593,
+          3483
+        ],
+        "mode": "normal",
+        "mode_after": "high",
+        "present": 3,
+        "preset": "cooling",
+        "psu": [
+          "Good",
+          "Bad"
+        ],
+        "requested": "high",
+        "rpm": [
+          3593,
+          3593,
+          3673,
+          3633,
+          3483,
+          3593
+        ],
+        "seconds": 0.0,
+        "temperatures": [
+          46,
+          44,
+          42
+        ]
+      },
+      {
+        "control_byte": 153,
+        "control_temperature": 46,
+        "direction": "FORWARD",
+        "enabled": 3,
+        "event": "sample",
+        "group_min_rpm": [
+          7677,
+          7677
+        ],
+        "mode": "high",
+        "mode_after": "high",
+        "present": 3,
+        "preset": "cooling",
+        "psu": [
+          "Good",
+          "Bad"
+        ],
+        "requested": "high",
+        "rpm": [
+          7677,
+          7857,
+          7857,
+          7677,
+          7677,
+          7677
+        ],
+        "seconds": 5.1,
+        "temperatures": [
+          46,
+          44,
+          42
+        ]
+      },
+      {
+        "control_byte": 153,
+        "control_temperature": 43,
+        "direction": "FORWARD",
+        "enabled": 3,
+        "event": "sample",
+        "group_min_rpm": [
+          7677,
+          7507
+        ],
+        "mode": "high",
+        "mode_after": "high",
+        "present": 3,
+        "preset": "cooling",
+        "psu": [
+          "Good",
+          "Bad"
+        ],
+        "requested": "high",
+        "rpm": [
+          7677,
+          7677,
+          7677,
+          7507,
+          7677,
+          7677
+        ],
+        "seconds": 91.8,
+        "temperatures": [
+          43,
+          41,
+          41
+        ]
+      },
+      {
+        "control_byte": 153,
+        "control_temperature": 43,
+        "direction": "FORWARD",
+        "enabled": 3,
+        "event": "sample",
+        "group_min_rpm": [
+          7677,
+          7677
+        ],
+        "mode": "high",
+        "mode_after": "normal",
+        "present": 3,
+        "preset": "cooling",
+        "psu": [
+          "Good",
+          "Bad"
+        ],
+        "requested": "normal",
+        "rpm": [
+          7677,
+          7677,
+          7677,
+          7677,
+          7677,
+          7677
+        ],
+        "seconds": 112.2,
+        "temperatures": [
+          43,
+          40,
+          41
+        ]
+      },
+      {
+        "control_byte": 25,
+        "control_temperature": 43,
+        "direction": "FORWARD",
+        "enabled": 3,
+        "event": "sample",
+        "group_min_rpm": [
+          3557,
+          3447
+        ],
+        "mode": "normal",
+        "mode_after": "normal",
+        "present": 3,
+        "preset": "cooling",
+        "psu": [
+          "Good",
+          "Bad"
+        ],
+        "requested": "normal",
+        "rpm": [
+          3593,
+          3557,
+          3633,
+          3593,
+          3447,
+          3557
+        ],
+        "seconds": 117.3,
+        "temperatures": [
+          43,
+          40,
+          40
+        ]
+      },
+      {
+        "control_byte": 25,
+        "control_temperature": 43,
+        "direction": "FORWARD",
+        "enabled": 3,
+        "event": "sample",
+        "group_min_rpm": [
+          3593,
+          3519
+        ],
+        "mode": "normal",
+        "mode_after": "normal",
+        "present": 3,
+        "preset": "cooling",
+        "psu": [
+          "Good",
+          "Bad"
+        ],
+        "requested": "normal",
+        "rpm": [
+          3633,
+          3593,
+          3673,
+          3633,
+          3519,
+          3593
+        ],
+        "seconds": 178.5,
+        "temperatures": [
+          43,
+          41,
+          40
+        ]
+      }
+    ],
+    "final": {
+      "boost_retained": false,
+      "control_byte": 25,
+      "control_temperature": 43,
+      "direction": "FORWARD",
+      "enabled": 3,
+      "event": "finished",
+      "group_min_rpm": [
+        3593,
+        3483
+      ],
+      "mode": "normal",
+      "present": 3,
+      "psu": [
+        "Good",
+        "Bad"
+      ],
+      "rpm": [
+        3633,
+        3593,
+        3593,
+        3593,
+        3483,
+        3633
+      ],
+      "temperatures": [
+        43,
+        41,
+        40
+      ]
+    },
+    "native_reverts_during_trial": 0
+  },
+  "installed_timed_boost": {
+    "requested_seconds": 8,
+    "events": [
+      {
+        "event": "target_change",
+        "requested": "high",
+        "seconds": 0.0,
+        "temperature": 44
+      },
+      {
+        "control_byte": 25,
+        "control_temperature": 44,
+        "direction": "FORWARD",
+        "enabled": 3,
+        "event": "sample",
+        "group_min_rpm": [
+          3593,
+          3519
+        ],
+        "mode": "normal",
+        "mode_after": "high",
+        "present": 3,
+        "preset": null,
+        "psu": [
+          "Good",
+          "Bad"
+        ],
+        "requested": "high",
+        "rpm": [
+          3633,
+          3593,
+          3633,
+          3633,
+          3519,
+          3593
+        ],
+        "seconds": 0.0,
+        "temperatures": [
+          44,
+          42,
+          41
+        ]
+      },
+      {
+        "control_byte": 153,
+        "control_temperature": 44,
+        "direction": "FORWARD",
+        "enabled": 3,
+        "event": "sample",
+        "group_min_rpm": [
+          7677,
+          7677
+        ],
+        "mode": "high",
+        "mode_after": "high",
+        "present": 3,
+        "preset": null,
+        "psu": [
+          "Good",
+          "Bad"
+        ],
+        "requested": "high",
+        "rpm": [
+          7677,
+          7677,
+          7677,
+          7857,
+          7677,
+          7677
+        ],
+        "seconds": 5.1,
+        "temperatures": [
+          44,
+          42,
+          41
+        ]
+      },
+      {
+        "boost_retained": false,
+        "control_byte": 25,
+        "control_temperature": 44,
+        "direction": "FORWARD",
+        "enabled": 3,
+        "event": "finished",
+        "group_min_rpm": [
+          3593,
+          3519
+        ],
+        "mode": "normal",
+        "present": 3,
+        "psu": [
+          "Good",
+          "Bad"
+        ],
+        "rpm": [
+          3593,
+          3593,
+          3593,
+          3593,
+          3519,
+          3557
+        ],
+        "temperatures": [
+          44,
+          42,
+          41
+        ]
+      }
+    ]
+  },
+  "installed_idle_status": {
+    "control_byte": 25,
+    "control_temperature": 45,
+    "direction": "FORWARD",
+    "enabled": 3,
+    "event": "status",
+    "group_min_rpm": [
+      3593,
+      3557
+    ],
+    "mode": "normal",
+    "present": 3,
+    "psu": [
+      "Good",
+      "Bad"
+    ],
+    "rpm": [
+      3593,
+      3593,
+      3633,
+      3633,
+      3557,
+      3593
+    ],
+    "temperatures": [
+      45,
+      43,
+      41
+    ]
+  },
+  "verification_limits": {
+    "below_stock_speed_tested": false,
+    "device_reboot_tested": false,
+    "automatic_start_configured": false,
+    "controller_running_after_trial": false,
+    "native_reassertion_on_final_build": "unit-tested; no native rewrite occurred in the final hardware trial"
+  }
+}

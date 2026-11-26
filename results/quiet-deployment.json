@@ -1,0 +1,206 @@
+{
+  "test_date_jst": "2026-11-27",
+  "platform": "Brocade VDX 6710-54, NOS 4.1.3c",
+  "controller_sha256": "c5cc58432270c17017aba8a802b6a8023a65d8d8fbb72deeb5e97215ffe5beaa",
+  "service_script_sha256": "156c6121ce3fd7b4726797fca8cadbad2f453697e7b94abf7f48c030066802f3",
+  "runlevel": 3,
+  "autostart_link": "/etc/rc.d/rc3.d/S99zz-vdx6710-fanctl",
+  "parameters": [
+    "--preset",
+    "quiet",
+    "--continuous",
+    "--boot-wait",
+    "300"
+  ],
+  "boot_ready": {
+    "control_byte": 25,
+    "control_temperature": 47,
+    "direction": "FORWARD",
+    "enabled": 3,
+    "event": "boot_ready",
+    "group_min_rpm": [
+      3593,
+      3519
+    ],
+    "mode": "normal",
+    "present": 3,
+    "preset": "quiet",
+    "psu": [
+      "Good",
+      "Bad"
+    ],
+    "rpm": [
+      3593,
+      3633,
+      3633,
+      3633,
+      3519,
+      3593
+    ],
+    "temperatures": [
+      47,
+      45,
+      44
+    ]
+  },
+  "latest_sample": {
+    "control_byte": 25,
+    "control_temperature": 47,
+    "direction": "FORWARD",
+    "enabled": 3,
+    "event": "sample",
+    "group_min_rpm": [
+      3633,
+      3519
+    ],
+    "mode": "normal",
+    "mode_after": "normal",
+    "present": 3,
+    "preset": "quiet",
+    "psu": [
+      "Good",
+      "Bad"
+    ],
+    "requested": "normal",
+    "rpm": [
+      3633,
+      3633,
+      3673,
+      3593,
+      3519,
+      3593
+    ],
+    "seconds": 173.4,
+    "temperatures": [
+      47,
+      45,
+      44
+    ]
+  },
+  "commissioning_verification": {
+    "boot_entry_invoked_from_minimal_environment": true,
+    "duplicate_start_kept_same_process": true,
+    "same_process_after_serial_logout": true,
+    "process_parent_is_init": true,
+    "device_reboot_performed": false
+  },
+  "reboot_verification": {
+    "test_date_jst": "2026-11-27",
+    "console": "COM13",
+    "chassis_reload": "reload system",
+    "running_and_startup_configuration_matched": true,
+    "new_kernel_boot_id": true,
+    "service_start_seconds_after_reboot_confirmation": 118.2,
+    "service_start_seen_before_manual_login": true,
+    "same_service_pid_after_login": true,
+    "boot_ready": {
+      "control_byte": 153,
+      "control_temperature": 41,
+      "direction": "FORWARD",
+      "enabled": 3,
+      "event": "boot_ready",
+      "group_min_rpm": [
+        7677,
+        7677
+      ],
+      "mode": "high",
+      "present": 3,
+      "preset": "quiet",
+      "psu": [
+        "Good",
+        "Bad"
+      ],
+      "rpm": [
+        7677,
+        7677,
+        7677,
+        7677,
+        7677,
+        7677
+      ],
+      "temperatures": [
+        41,
+        39,
+        39
+      ]
+    },
+    "first_temperature_request": {
+      "event": "target_change",
+      "requested": "normal",
+      "seconds": 0.0,
+      "temperature": 41
+    },
+    "latest_live_sample": {
+      "control_byte": 25,
+      "control_temperature": 44,
+      "direction": "FORWARD",
+      "enabled": 3,
+      "event": "sample",
+      "group_min_rpm": [
+        3593,
+        3557
+      ],
+      "mode": "normal",
+      "mode_after": "normal",
+      "present": 3,
+      "preset": "quiet",
+      "psu": [
+        "Good",
+        "Bad"
+      ],
+      "requested": "normal",
+      "rpm": [
+        3633,
+        3593,
+        3633,
+        3593,
+        3557,
+        3593
+      ],
+      "seconds": 181.7,
+      "temperatures": [
+        44,
+        43,
+        41
+      ]
+    },
+    "on_device_policy_check": {
+      "event": "quiet_policy_check",
+      "input": "simulated",
+      "mode": [
+        "normal",
+        "high",
+        "high",
+        "high",
+        "high",
+        "normal"
+      ],
+      "points": [
+        [
+          51,
+          0
+        ],
+        [
+          52,
+          5
+        ],
+        [
+          49,
+          10
+        ],
+        [
+          48,
+          15
+        ],
+        [
+          48,
+          34
+        ],
+        [
+          48,
+          35
+        ]
+      ]
+    }
+  }
+}

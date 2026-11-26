@@ -1,0 +1,109 @@
+#!/bin/sh
+exec /usr/local/python/3.3.2/bin/python3 -B - "$@" <<'PYTHON'
+import errno
+import fcntl
+import os
+import signal
+import subprocess
+import sys
+import time
+
+NAME = 'vdx6710-fanctl'
+PID_FILE = '/var/run/' + NAME + '.pid'
+SERVICE_LOCK = '/var/run/' + NAME + '.service.lock'
+LOG = '/var/log/' + NAME + '.log'
+COMMAND = ['/usr/local/python/3.3.2/bin/python3', '-B',
+           '/usr/local/lib/vdx6710-fanctl/vdx6710_fanctl.py',
+           '--preset', 'quiet', '--continuous', '--boot-wait', '300', '--log-file', LOG]
+COMMAND_LINE = b'\0'.join(value.encode('ascii') for value in COMMAND) + b'\0'
+
+
+def active_pid():
+    try:
+        with open(PID_FILE) as handle:
+            pid = int(handle.read())
+        if pid <= 1:
+            return None
+        with open('/proc/%d/cmdline' % pid, 'rb') as handle:
+            if handle.read() == COMMAND_LINE:
+                return pid
+    except (FileNotFoundError, ValueError, OverflowError):
+        pass
+    return None
+
+
+def remove_pid():
+    try:
+        os.unlink(PID_FILE)
+    except FileNotFoundError:
+        pass
+
+
+def start():
+    pid = active_pid()
+    if pid:
+        print('%s already running (pid %d)' % (NAME, pid))
+        return 0
+    with open('/dev/null', 'r+b', buffering=0) as null:
+        child = subprocess.Popen(COMMAND, stdin=null, stdout=null, stderr=null,
+                                 env={'PATH': '/sbin:/bin:/usr/sbin:/usr/bin'},
+                                 close_fds=True, start_new_session=True)
+    staged_pid = PID_FILE + '.new'
+    try:
+        with open(staged_pid, 'w') as handle:
+            handle.write('%d\n' % child.pid)
+        os.rename(staged_pid, PID_FILE)
+    except OSError:
+        if child.poll() is None:
+            child.terminate()
+        raise
+    time.sleep(1)
+    if child.poll() is None and active_pid() == child.pid:
+        print('%s started (pid %d)' % (NAME, child.pid))
+        return 0
+    remove_pid()
+    print('%s failed to start; inspect %s' % (NAME, LOG))
+    return 1
+
+
+def stop():
+    pid = active_pid()
+    if pid:
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except OSError as error:
+            if error.errno != errno.ESRCH:
+                raise
+        deadline = time.monotonic() + 20
+        while active_pid() == pid:
+            if time.monotonic() >= deadline:
+                print('%s did not stop within 20 seconds' % NAME)
+                return 1
+            time.sleep(1)
+    remove_pid()
+    print('%s stopped' % NAME)
+    return 0
+
+
+def status():
+    pid = active_pid()
+    if pid:
+        print('%s running (pid %d)' % (NAME, pid))
+        return 0
+    print('%s is not running' % NAME)
+    return 3
+
+
+actions = {'start': start, 'stop': stop, 'status': status}
+if len(sys.argv) != 2 or sys.argv[1] not in actions:
+    sys.exit('Usage: %s {start|stop|status}' % NAME)
+if os.geteuid() != 0:
+    sys.exit('%s requires root' % NAME)
+os.umask(0o077)
+try:
+    with open(SERVICE_LOCK, 'a') as lock:
+        fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+        sys.exit(actions[sys.argv[1]]())
+except OSError as error:
+    sys.exit('%s: %s' % (NAME, error))
+PYTHON
