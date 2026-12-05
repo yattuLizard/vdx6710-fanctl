@@ -264,11 +264,62 @@ class FanSession:
         return mode
 
 
+def trusted_directory(path):
+    """Resolve a directory and require root-controlled ancestors."""
+    resolved = os.path.realpath(path)
+    directory = resolved
+    while True:
+        info = os.stat(directory)
+        if (not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or
+                info.st_mode & 0o022):
+            raise OSError('Unsafe directory for root-owned files: ' + directory)
+        parent = os.path.dirname(directory)
+        if parent == directory:
+            return resolved
+        directory = parent
+
+
+def safe_regular_file(info):
+    return (stat.S_ISREG(info.st_mode) and info.st_uid == 0 and
+            info.st_nlink == 1 and not info.st_mode & 0o022)
+
+
+def secure_lock_opener(path, flags):
+    """Reject symlinks, special files, hardlinks and untrusted lock owners."""
+    if os.geteuid() != 0:
+        raise OSError('Fan control lock requires root')
+    parent = trusted_directory(os.path.dirname(os.path.abspath(path)))
+    resolved = os.path.join(parent, os.path.basename(path))
+    fd = os.open(resolved, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    try:
+        if not safe_regular_file(os.fstat(fd)):
+            raise OSError('Unsafe root-owned lock or PID file: ' + resolved)
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
+
+
+def safe_root_log_path(path):
+    parent = trusted_directory(os.path.dirname(os.path.abspath(path)))
+    path = os.path.join(parent, os.path.basename(path))
+    for candidate in (path, path + '.1', path + '.2'):
+        try:
+            info = os.lstat(candidate)
+        except FileNotFoundError:
+            continue
+        if not safe_regular_file(info):
+            raise OSError('Unsafe root-owned log or backup file: ' + candidate)
+    return path
+
+
 def setup_log(path):
     logger = logging.getLogger('vdx6710-fanctl')
     logger.setLevel(logging.INFO)
     logger.propagate = False
     if path:
+        if getattr(os, 'geteuid', lambda: -1)() == 0:
+            path = safe_root_log_path(path)
         handler = RotatingFileHandler(path, maxBytes=1048576, backupCount=2)
         handler.setFormatter(logging.Formatter('%(message)s'))
         logger.addHandler(handler)
@@ -297,7 +348,7 @@ def interrupt(signum, _frame):
 def run_control(args):
     if fcntl is None:
         raise PlatformMismatch('Writes require the verified PowerPC NOS platform and root')
-    with open(LOCK, 'a') as lock:
+    with open(LOCK, 'a', opener=secure_lock_opener) as lock:
         fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         sample = wait_ready(args.boot_wait)
         if args.boot_wait:
@@ -371,6 +422,8 @@ def main():
     if args.seconds is None:
         args.seconds = 120
     try:
+        if getattr(os, 'geteuid', lambda: -1)() == 0:
+            os.umask(0o077)
         setup_log(args.log_file)
         if args.preset or args.boost is not None:
             signal.signal(signal.SIGTERM, interrupt)
