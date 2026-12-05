@@ -294,6 +294,14 @@ def interrupt(signum, _frame):
     raise Interrupted('Control interrupted by signal %d' % signum)
 
 
+def guard_final_temperature(session, sample):
+    """Apply the same emergency temperature limit to timed-run cleanup."""
+    if max(sample.temperatures) >= TEMP_LIMIT:
+        session.apply(sample, True, time.monotonic())
+        raise ControlError('Temperature reached %d C during final verification; '
+                           'ending with high cooling' % max(sample.temperatures))
+
+
 def run_control(args):
     if fcntl is None:
         raise PlatformMismatch('Writes require the verified PowerPC NOS platform and root')
@@ -338,12 +346,14 @@ def run_control(args):
 
         final = read_sample()
         session.observe(final)
+        guard_final_temperature(session, final)
         if session.owns_high and max(final.temperatures) <= BOOST_RETURN_MAX:
             session.apply(final, False, time.monotonic())
             time.sleep(3)
             final = read_sample()
-            check_sample(final)
-            if final.frame.mode != NORMAL or final.topology != session.topology:
+            session.observe(final)
+            guard_final_temperature(session, final)
+            if final.frame.mode != NORMAL:
                 raise ControlError('Normal mode was not confirmed at the end of the timed run')
         report('finished', final, boost_retained=session.owns_high)
 
