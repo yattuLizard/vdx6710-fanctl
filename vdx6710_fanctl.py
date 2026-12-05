@@ -40,6 +40,9 @@ NORMAL = 0x19
 HIGH = 0x99
 FAN_IOCTL = 0xc020df53
 RPM_FLOOR = 3000
+# Provisional guard from the one tested unit, not a vendor specification.
+HIGH_RPM_FLOOR = 6000
+HIGH_SPINUP_SECONDS = 5.0
 TEMP_LIMIT = 55
 BOOST_RETURN_MAX = 47
 POLL_SECONDS = 5
@@ -250,6 +253,27 @@ class ThermalPolicy:
         return self.want_high
 
 
+class HighRPMMonitor:
+    """Verify all six rotors after a bounded high-mode spin-up period."""
+    def __init__(self):
+        self.high_since = None
+
+    def note_mode(self, mode, now):
+        if mode == HIGH:
+            if self.high_since is None:
+                self.high_since = now
+        else:
+            self.high_since = None
+
+    def observe(self, frame, now, require_confirmed=False):
+        self.note_mode(frame.mode, now)
+        if (frame.mode == HIGH and
+                (require_confirmed or now - self.high_since >= HIGH_SPINUP_SECONDS) and
+                min(frame.rpm) < HIGH_RPM_FLOOR):
+            raise ControlError('High mode did not reach %d RPM on all rotors: %s' %
+                               (HIGH_RPM_FLOOR, frame.rpm))
+
+
 class FanSession:
     def __init__(self, initial):
         check_sample(initial)
@@ -340,6 +364,7 @@ def run_control(args):
         if args.boot_wait:
             report('boot_ready', sample, preset=args.preset)
         session = FanSession(sample)
+        high_monitor = HighRPMMonitor()
         if args.boost is not None:
             if sample.frame.mode != NORMAL or max(sample.temperatures) > BOOST_RETURN_MAX:
                 raise ControlError('Timed boost requires normal mode and at most %d C' %
@@ -359,8 +384,10 @@ def run_control(args):
             if requested != prior_request:
                 emit('target_change', requested=requested, temperature=temperature, seconds=elapsed)
                 prior_request = requested
+            high_monitor.observe(sample.frame, tick)
             # The reported tachometers and mode belong to the sample before any write.
             actual = session.apply(sample, want_high, tick)
+            high_monitor.note_mode(actual, time.monotonic())
             report('sample', sample, requested=requested, mode_after=MODE_NAMES[actual],
                    seconds=elapsed, preset=args.preset)
             if temperature >= TEMP_LIMIT:
@@ -376,6 +403,7 @@ def run_control(args):
         final = read_sample()
         session.observe(final)
         guard_final_temperature(session, final)
+        high_monitor.observe(final.frame, time.monotonic(), require_confirmed=True)
         if (session.owns_high and max(final.temperatures) <= BOOST_RETURN_MAX and
                 session.apply(final, False, time.monotonic()) == NORMAL):
             time.sleep(3)
