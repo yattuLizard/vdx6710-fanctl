@@ -1,13 +1,14 @@
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock, mock_open, patch
+from unittest.mock import mock_open, patch
 
 import vdx6710_fanctl as fanctl
 
 
 class FinalTemperatureTest(unittest.TestCase):
     def sample(self, mode, temp):
-        return fanctl.Sample(fanctl.Frame(mode, 3, 3, (3600,) * 6),
+        rpm = 7600 if mode == fanctl.HIGH else 3600
+        return fanctl.Sample(fanctl.Frame(mode, 3, 3, (rpm,) * 6),
                              fanctl.Topology('FORWARD', ('Good', 'Bad'),
                                             ('FORWARD', 'FORWARD')),
                              (temp, 40, 40))
@@ -20,7 +21,7 @@ class FinalTemperatureTest(unittest.TestCase):
         def sleep(seconds):
             clock[0] += seconds
 
-        with patch.object(fanctl, 'fcntl', Mock()), \
+        with patch.object(fanctl.fcntl, 'flock'), \
              patch('builtins.open', mock_open()), \
              patch.object(fanctl, 'wait_ready', return_value=initial), \
              patch.object(fanctl, 'read_sample', side_effect=later), \
