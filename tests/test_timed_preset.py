@@ -1,6 +1,6 @@
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock, mock_open, patch
+from unittest.mock import mock_open, patch
 
 import vdx6710_fanctl as fanctl
 
@@ -20,7 +20,7 @@ class TimedPresetTest(unittest.TestCase):
         def sleep(seconds):
             clock[0] += seconds
 
-        with patch.object(fanctl, 'fcntl', Mock()), \
+        with patch.object(fanctl.fcntl, 'flock'), \
              patch('builtins.open', mock_open()), \
              patch.object(fanctl, 'wait_ready', return_value=self.sample(fanctl.NORMAL, 46)), \
              patch.object(fanctl, 'read_sample', side_effect=later), \
