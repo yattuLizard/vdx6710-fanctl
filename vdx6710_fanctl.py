@@ -187,9 +187,19 @@ def wait_ready(seconds):
             time.sleep(min(POLL_SECONDS, remaining))
 
 
-def set_mode(current, requested):
+def set_mode(current, requested, *, observed):
     if (current, requested) not in ((NORMAL, HIGH), (HIGH, NORMAL)):
         raise ControlError('Unsupported fan mode transition')
+    # Refresh temperature and topology before either driver transition.
+    fresh = read_sample()
+    check_sample(fresh)
+    if fresh.topology != observed.topology:
+        raise ControlError('Fan, airflow or power topology changed before the native request')
+    if fresh.frame.mode != current:
+        raise ControlError('Fan mode changed before the native request')
+    if requested == NORMAL and (max(fresh.temperatures) >= TEMP_LIMIT or
+                                max(fresh.temperatures) > max(observed.temperatures)):
+        raise ControlError('Temperature increased before normal-mode request; retaining high')
     frame = read_frame()
     check_frame(frame)
     if frame.mode != current:
@@ -249,7 +259,7 @@ class FanSession:
                     and max(sample.temperatures) < TEMP_LIMIT):
                 raise ControlError('NOS reverted the boost within %d seconds' %
                                    MIN_REBOOST_INTERVAL)
-            set_mode(NORMAL, HIGH)
+            set_mode(NORMAL, HIGH, observed=sample)
             if self.last_boost is not None:
                 emit('boost_reasserted', temperature=max(sample.temperatures))
             self.owns_high = True
@@ -257,7 +267,7 @@ class FanSession:
             return HIGH
         if not want_high:
             if self.owns_high:
-                set_mode(HIGH, NORMAL)
+                set_mode(HIGH, NORMAL, observed=sample)
                 self.owns_high = False
                 mode = NORMAL
             self.last_boost = None

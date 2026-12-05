@@ -118,7 +118,7 @@ class ControlTest(unittest.TestCase):
             session.apply(self.normal, True, 0)
             with self.assertRaisesRegex(fanctl.ControlError, 'topology changed'):
                 session.apply(self.high._replace(topology=power), False, 30)
-            write.assert_called_once_with(fanctl.NORMAL, fanctl.HIGH)
+            write.assert_called_once_with(fanctl.NORMAL, fanctl.HIGH, observed=self.normal)
 
     def test_yields_on_an_early_native_revert(self):
         with patch.object(fanctl, 'set_mode') as write, patch.object(fanctl, 'emit'):
@@ -126,7 +126,7 @@ class ControlTest(unittest.TestCase):
             session.apply(self.normal, True, 0)
             with self.assertRaisesRegex(fanctl.ControlError, 'within 30 seconds'):
                 session.apply(self.normal, True, 10)
-            write.assert_called_once_with(fanctl.NORMAL, fanctl.HIGH)
+            write.assert_called_once_with(fanctl.NORMAL, fanctl.HIGH, observed=self.normal)
 
     def test_reboosts_after_a_late_native_revert_if_still_needed(self):
         with patch.object(fanctl, 'set_mode') as write, patch.object(fanctl, 'emit') as logged:
@@ -142,20 +142,21 @@ class ControlTest(unittest.TestCase):
             session.apply(self.normal, True, 0)
             self.assertEqual(session.apply(self.normal, False, 90), fanctl.NORMAL)
             self.assertFalse(session.owns_high)
-            write.assert_called_once_with(fanctl.NORMAL, fanctl.HIGH)
+            write.assert_called_once_with(fanctl.NORMAL, fanctl.HIGH, observed=self.normal)
 
     def test_does_not_write_unknown_modes(self):
         with patch.object(fanctl, 'read_frame') as read:
             with self.assertRaisesRegex(fanctl.ControlError, 'Unsupported'):
-                fanctl.set_mode(fanctl.HIGH, 0x18)
+                fanctl.set_mode(fanctl.HIGH, 0x18, observed=self.high)
             self.assertEqual(read.call_count, 0)
 
     def test_carme_uses_a_32_byte_native_request(self):
         driver = Mock()
         driver.ioctl.return_value = 0
-        with patch.object(fanctl, 'read_frame', side_effect=[self.normal.frame, self.high.frame]), \
+        with patch.object(fanctl, 'read_sample', return_value=self.normal), \
+             patch.object(fanctl, 'read_frame', side_effect=[self.normal.frame, self.high.frame]), \
              patch.object(fanctl, 'fcntl', driver), patch('builtins.open', mock_open()):
-            fanctl.set_mode(fanctl.NORMAL, fanctl.HIGH)
+            fanctl.set_mode(fanctl.NORMAL, fanctl.HIGH, observed=self.normal)
         request, payload = driver.ioctl.call_args[0][1:]
         self.assertEqual(request, 0xc020df53)
         self.assertEqual(len(payload), 32)
