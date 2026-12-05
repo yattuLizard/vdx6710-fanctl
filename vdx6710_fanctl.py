@@ -437,7 +437,13 @@ def run_control(args):
             session.observe(final)
             guard_final_temperature(session, final)
         high_monitor.observe(final.frame, time.monotonic(), require_confirmed=True)
-        if (session.owns_high and max(final.temperatures) <= BOOST_RETURN_MAX and
+        # A timed preset must not bypass its own cooling dwell at the deadline.
+        final_temperature = max(final.temperatures)
+        release_allowed = final_temperature <= BOOST_RETURN_MAX
+        if policy is not None:
+            release_allowed = release_allowed and not policy.update(
+                final_temperature, time.monotonic())
+        if (session.owns_high and release_allowed and
                 session.apply(final, False, time.monotonic()) == NORMAL):
             time.sleep(3)
             final = read_sample()
