@@ -110,3 +110,10 @@ class TimedFinishSpinupTest(unittest.TestCase):
                 self.sample(fanctl.HIGH, 46, 3600),
                 self.sample(fanctl.HIGH, 46, 3600),
             ])
+
+    def test_overheat_after_spinup_wait_fails_with_high_cooling(self):
+        with self.assertRaisesRegex(fanctl.ControlError, 'during final verification'):
+            self.run_late_boost([
+                self.sample(fanctl.HIGH, 46, 3600),
+                self.sample(fanctl.HIGH, 55, 7600),
+            ])
