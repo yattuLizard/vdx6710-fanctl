@@ -93,6 +93,52 @@ class StateHandlingTest(unittest.TestCase):
         self.assertEqual(len(self.finished), 1)
 
 
+    def test_n08_later_reverted_request_is_not_covered_by_earlier_boost(self):
+        args = SimpleNamespace(boot_wait=0, boost=None, preset='cooling',
+                               seconds=35, continuous=False)
+        with self.assertRaisesRegex(fanctl.ControlError, 'never confirmed'):
+            self.run_mocked(args, self.sample(fanctl.NORMAL, 46),
+                            [self.sample(fanctl.HIGH, 43)] * 5 +  # t=5..25, confirmed at 5
+                            [self.sample(fanctl.HIGH, 43),        # fresh read: release at 25
+                             self.sample(fanctl.NORMAL, 46),      # t=30: request high again
+                             self.sample(fanctl.NORMAL, 46)])     # final: NOS reverted it
+        self.assertEqual(self.writes, [(fanctl.NORMAL, fanctl.HIGH),
+                                       (fanctl.HIGH, fanctl.NORMAL),
+                                       (fanctl.NORMAL, fanctl.HIGH)])
+        self.assertEqual(self.finished, [])
+
+    def test_n08_each_confirmed_request_still_finishes(self):
+        args = SimpleNamespace(boot_wait=0, boost=None, preset='cooling',
+                               seconds=40, continuous=False)
+        self.run_mocked(args, self.sample(fanctl.NORMAL, 46),
+                        [self.sample(fanctl.HIGH, 43)] * 5 +
+                        [self.sample(fanctl.HIGH, 43),
+                         self.sample(fanctl.NORMAL, 46),       # t=30: request high again
+                         self.sample(fanctl.HIGH, 46),         # t=35: spinning, not yet 5 s
+                         self.sample(fanctl.HIGH, 46)])        # final at 40: confirmed
+        self.assertEqual(self.finished[0][1], {'boost_retained': True})
+
+
+class OutputFailureTest(unittest.TestCase):
+    def test_n05_emit_survives_broken_stdout(self):
+        with patch('builtins.print', side_effect=BrokenPipeError(32, 'Broken pipe')):
+            fanctl.emit('status', value=1)
+
+    def test_n05_emergency_write_happens_before_logging(self):
+        hot = fanctl.Sample(fanctl.Frame(fanctl.NORMAL, 3, 3, (3600,) * 6),
+                            fanctl.Topology('FORWARD', ('Good', 'Bad'),
+                                            ('FORWARD', 'FORWARD')),
+                            (55, 40, 40))
+        args = SimpleNamespace(boot_wait=0, boost=None, preset='quiet',
+                               seconds=5, continuous=False)
+        order = []
+        with patch.object(fanctl.fcntl, 'flock'),              patch('builtins.open', mock_open()),              patch.object(fanctl, 'wait_ready', return_value=hot),              patch.object(fanctl, 'set_mode',
+                          side_effect=lambda *a, **k: order.append(('write',) + a[:2])),              patch.object(fanctl, 'emit', side_effect=lambda event, **k: order.append(event)),              patch.object(fanctl, 'report'):
+            with self.assertRaisesRegex(fanctl.ControlError, 'ending with high cooling'):
+                fanctl.run_control(args)
+        self.assertEqual(order[0], ('write', fanctl.NORMAL, fanctl.HIGH))
+
+
 class LogPathTest(unittest.TestCase):
     def test_n06_log_cannot_overlap_lock_or_pid_files(self):
         for path in fanctl.RESERVED_PATHS:

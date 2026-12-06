@@ -272,7 +272,8 @@ class HighRPMMonitor:
     def __init__(self):
         self.high_since = None
         self.low_samples = 0
-        self.confirmed = False
+        # Time of the latest sample that met the high-mode RPM floor.
+        self.confirmed_at = None
 
     def note_mode(self, mode, now):
         if mode == HIGH:
@@ -303,7 +304,7 @@ class HighRPMMonitor:
             return
         if min(frame.rpm) >= HIGH_RPM_FLOOR:
             self.low_samples = 0
-            self.confirmed = True
+            self.confirmed_at = now
             return
         self.low_samples += 1
         if require_confirmed or self.low_samples >= HIGH_RPM_CONFIRM_SAMPLES:
@@ -320,7 +321,8 @@ class FanSession:
         self.topology = initial.topology
         self.owns_high = False
         self.last_boost = None
-        self.high_requested = False
+        # Time of the latest high-mode request made by this session.
+        self.last_high_request = None
         self.release_deferred = False
 
     def observe(self, sample):
@@ -341,7 +343,7 @@ class FanSession:
                 raise ControlError('NOS reverted the boost within %d seconds' %
                                    MIN_REBOOST_INTERVAL)
             set_mode(NORMAL, HIGH, observed=sample)
-            self.high_requested = True
+            self.last_high_request = now
             if self.last_boost is not None:
                 emit('boost_reasserted', temperature=max(sample.temperatures))
             self.owns_high = True
@@ -424,9 +426,14 @@ def setup_log(path):
 
 
 def emit(event, **data):
+    """Write one JSON event; output failures must never stop fan control."""
     data['event'] = event
     line = json.dumps(data, sort_keys=True)
-    print(line, flush=True)
+    try:
+        print(line, flush=True)
+    except (OSError, ValueError):
+        # A closed or broken stdout (for example a pipe whose reader exited).
+        pass
     logging.getLogger('vdx6710-fanctl').info(line)
 
 
@@ -477,12 +484,13 @@ def run_control(args):
             want_high = policy.update(temperature, tick) if policy else True
             want_high = want_high or temperature >= TEMP_LIMIT
             requested = 'high' if want_high else 'normal'
+            high_monitor.observe(sample.frame, tick)
+            # Write first so that logging can never delay emergency cooling.
+            # The reported tachometers and mode belong to the sample before any write.
+            actual = session.apply(sample, want_high, tick)
             if requested != prior_request:
                 emit('target_change', requested=requested, temperature=temperature, seconds=elapsed)
                 prior_request = requested
-            high_monitor.observe(sample.frame, tick)
-            # The reported tachometers and mode belong to the sample before any write.
-            actual = session.apply(sample, want_high, tick)
             if policy is not None and session.release_deferred:
                 # The release did not happen; start the cooling dwell again.
                 policy.restart_cooling()
@@ -511,8 +519,11 @@ def run_control(args):
             session.observe(final)
             guard_final_temperature(session, final)
         high_monitor.observe(final.frame, time.monotonic(), require_confirmed=True)
-        if session.high_requested and not high_monitor.confirmed:
-            # Covers NOS reverting the request before high RPM was ever seen.
+        if (session.last_high_request is not None and
+                (high_monitor.confirmed_at is None or
+                 high_monitor.confirmed_at <= session.last_high_request)):
+            # Every high request must be confirmed after it was made; an earlier
+            # confirmed boost does not cover a later request that NOS reverted.
             raise ControlError('High mode was requested but %d RPM on all rotors was never '
                                'confirmed' % HIGH_RPM_FLOOR)
         # A timed preset must not bypass its own cooling dwell at the deadline.
