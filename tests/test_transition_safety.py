@@ -31,10 +31,10 @@ class TransitionSafetyTest(unittest.TestCase):
         self.assert_rejected(self.high._replace(temperatures=(44, 40, 40)),
                              'Temperature increased', fanctl.TransitionDeferred)
 
-    def test_overheated_observation_defers_normal_request(self):
+    def test_overheated_observation_ends_instead_of_deferring(self):
         hot = self.high._replace(temperatures=(55, 40, 40))
-        self.assert_rejected(hot, 'Temperature increased', fanctl.TransitionDeferred,
-                             observed=hot)
+        self.assert_rejected(hot, 'ending with high cooling', observed=hot)
+        self.assertNotIsInstance(self.raised, fanctl.TransitionDeferred)
 
     def test_topology_change_blocks_normal_request(self):
         fresh = self.high._replace(topology=self.topology._replace(power=('Good', 'Good')))

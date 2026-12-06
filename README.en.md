@@ -90,7 +90,7 @@ An example of a supervised finite trial, using the boost-only option to avoid ex
 | `--boost-only` | Never request normal mode; leave speed reductions to NOS |
 | `--continuous` | Run the selected preset until stopped or a fault occurs |
 | `--boot-wait N` | Startup readiness wait, 0–600 seconds; requires continuous mode |
-| `--log-file PATH` | Rotate JSON logs at 1 MiB with two backups |
+| `--log-file PATH` | Rotate JSON logs at 1 MiB with two backups (must not overlap the lock or PID files) |
 
 The preset and manual boost are mutually exclusive. Continuous mode cannot be combined with a finite preset duration. A finite run can take longer than requested because of spin-up and final verification; high mode may remain active after it ends.
 
@@ -106,7 +106,7 @@ The controller polls approximately every five seconds and uses the highest of th
 
 High-mode RPM monitoring allows five seconds for spin-up. Below 6,000 RPM on any rotor after that grace period, the first low sample is logged as `high_rpm_low`; two consecutive low samples stop the running loop. At finite cleanup, if high mode is observed, the controller waits out any remaining grace and checks the RPM in the final high-mode sample. These provisional limits come from one unit's measurements, not vendor specifications.
 
-A timed run may consider returning its own high request to normal at or below 47°C, subject to topology, temperature and preset policy checks. The preset additionally checks its release condition and cooling dwell. A fresh temperature increase can defer the reduction. Normal mode is not guaranteed at exit, and successful exit does not establish that every high request was achieved.
+A timed run may consider returning its own high request to normal at or below 47°C, subject to topology, temperature and preset policy checks. The preset additionally checks its release condition and cooling dwell. A fresh temperature increase can defer the reduction. Normal mode is not guaranteed at exit.
 
 ## Safety checks and limitations
 
@@ -115,7 +115,7 @@ A timed run may consider returning its own high request to normal at or below 47
 - An already-high mode at startup is not assumed to be owned by this controller. When NOS reverts a required boost, the controller normally reasserts it only after at least 30 seconds since its previous request; an earlier revert stops control. The emergency threshold bypasses that cooldown.
 - In the regular loop and final temperature checks, the controller attempts to request high and abort at 55°C or above when it can validate the state. This is not a hardware fail-safe or a guaranteed response time.
 - The shared mode byte cannot distinguish a high request from NOS from an identical request made by this program. `--boost-only` avoids sending reductions, but does not guarantee full coordination with the native controller.
-- Known limitations remain in the current implementation: a temperature of 55°C detected during pre-reduction revalidation can be treated as a deferred reduction; deferred reductions may not restart the full cooling dwell; late native reverts or new high requests at timed cleanup may not be reflected in the exit status. Neither exit code 0 nor a `finished` event proves that all cooling requests were satisfied.
+- If pre-reduction revalidation sees 55°C or above, the controller keeps high mode and exits with an error. A reduction deferred by a temperature rise restarts the preset's 20-second cooling dwell. A run that requested high mode but never confirmed 6,000 RPM on all six rotors (including a native revert before confirmation) also exits with an error. A new high-mode condition reached exactly at timed cleanup is not acted on. Neither exit code 0 nor a `finished` event proves that all cooling requests were satisfied.
 - The temperature command has a four-second timeout, but kernel `/proc` reads and driver ioctls have no explicit execution deadline. A blocked kernel operation can prevent the polling interval or boot deadline from being met.
 - There is no independent watchdog. After a process fault, signal or OS failure, continued cooling depends on NOS and the hardware; the program does not attempt to reduce speed after an abnormal observation or signal.
 - Actual thermal transitions of the `quiet` preset, updated service behavior, other hardware units, and long-term operation are not fully hardware-validated.

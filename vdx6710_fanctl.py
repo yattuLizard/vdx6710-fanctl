@@ -27,6 +27,9 @@ SYSTEM_CONTROL = '/proc/system/system_control'
 DEVICE_MODEL = '/proc/device-tree/model'
 FAN_DEVICE = '/dev/fabsys'
 LOCK = '/var/run/vdx6710-fanctl.lock'
+# Files the control program and the SysV service keep for locking.
+RESERVED_PATHS = (LOCK, '/var/run/vdx6710-fanctl.pid',
+                  '/var/run/vdx6710-fanctl.service.lock')
 TEMPSHOW = '/fabos/bin/tempshow'
 SENSOR_ENV = {'PATH': '/sbin:/bin:/usr/sbin:/usr/bin',
               'CHASSIS_ROLEID': '0', 'CURRENT_VF': '128'}
@@ -205,7 +208,11 @@ def revalidate_normal_request(observed):
     if fresh.frame.mode != HIGH:
         raise ControlError('Fan mode changed before the native request')
     temperature = max(fresh.temperatures)
-    if temperature >= TEMP_LIMIT or temperature > max(observed.temperatures):
+    if temperature >= TEMP_LIMIT:
+        # An emergency is not a deferral: stop with high cooling in place.
+        raise ControlError('Temperature reached %d C before normal-mode request; '
+                           'ending with high cooling' % temperature)
+    if temperature > max(observed.temperatures):
         raise TransitionDeferred('Temperature increased to %d C before normal-mode request; '
                                  'retaining high' % temperature)
 
@@ -254,12 +261,18 @@ class ThermalPolicy:
                 self.cool_since = None
         return self.want_high
 
+    def restart_cooling(self):
+        """Require a fresh cooling dwell after a deferred normal-mode request."""
+        self.want_high = True
+        self.cool_since = None
+
 
 class HighRPMMonitor:
     """Verify all six rotors after a bounded high-mode spin-up period."""
     def __init__(self):
         self.high_since = None
         self.low_samples = 0
+        self.confirmed = False
 
     def note_mode(self, mode, now):
         if mode == HIGH:
@@ -290,6 +303,7 @@ class HighRPMMonitor:
             return
         if min(frame.rpm) >= HIGH_RPM_FLOOR:
             self.low_samples = 0
+            self.confirmed = True
             return
         self.low_samples += 1
         if require_confirmed or self.low_samples >= HIGH_RPM_CONFIRM_SAMPLES:
@@ -306,6 +320,8 @@ class FanSession:
         self.topology = initial.topology
         self.owns_high = False
         self.last_boost = None
+        self.high_requested = False
+        self.release_deferred = False
 
     def observe(self, sample):
         check_sample(sample)
@@ -317,6 +333,7 @@ class FanSession:
 
     def apply(self, sample, want_high, now):
         self.observe(sample)
+        self.release_deferred = False
         mode = sample.frame.mode
         if want_high and mode == NORMAL:
             if (self.last_boost is not None and now - self.last_boost < MIN_REBOOST_INTERVAL
@@ -324,6 +341,7 @@ class FanSession:
                 raise ControlError('NOS reverted the boost within %d seconds' %
                                    MIN_REBOOST_INTERVAL)
             set_mode(NORMAL, HIGH, observed=sample)
+            self.high_requested = True
             if self.last_boost is not None:
                 emit('boost_reasserted', temperature=max(sample.temperatures))
             self.owns_high = True
@@ -336,6 +354,7 @@ class FanSession:
                 except TransitionDeferred as error:
                     # Keep the owned boost and let the next sample decide again.
                     emit('normal_deferred', reason=str(error))
+                    self.release_deferred = True
                     return mode
                 self.owns_high = False
                 mode = NORMAL
@@ -464,6 +483,9 @@ def run_control(args):
             high_monitor.observe(sample.frame, tick)
             # The reported tachometers and mode belong to the sample before any write.
             actual = session.apply(sample, want_high, tick)
+            if policy is not None and session.release_deferred:
+                # The release did not happen; start the cooling dwell again.
+                policy.restart_cooling()
             high_monitor.note_mode(actual, time.monotonic())
             report('sample', sample, requested=requested, mode_after=MODE_NAMES[actual],
                    seconds=elapsed, preset=args.preset)
@@ -489,6 +511,10 @@ def run_control(args):
             session.observe(final)
             guard_final_temperature(session, final)
         high_monitor.observe(final.frame, time.monotonic(), require_confirmed=True)
+        if session.high_requested and not high_monitor.confirmed:
+            # Covers NOS reverting the request before high RPM was ever seen.
+            raise ControlError('High mode was requested but %d RPM on all rotors was never '
+                               'confirmed' % HIGH_RPM_FLOOR)
         # A timed preset must not bypass its own cooling dwell at the deadline.
         final_temperature = max(final.temperatures)
         release_allowed = final_temperature <= BOOST_RETURN_MAX
@@ -504,6 +530,13 @@ def run_control(args):
             if final.frame.mode != NORMAL:
                 raise ControlError('Normal mode was not confirmed at the end of the timed run')
         report('finished', final, boost_retained=session.owns_high)
+
+
+def overlaps_reserved_path(log_path):
+    """True if the log or one of its rotated backups is a lock or PID file."""
+    reserved = {os.path.realpath(path) for path in RESERVED_PATHS}
+    base = os.path.realpath(os.path.abspath(log_path))
+    return any(candidate in reserved for candidate in (base, base + '.1', base + '.2'))
 
 
 def main():
@@ -530,6 +563,8 @@ def main():
         parser.error('--seconds must be 5 to 3600 and cannot be used with --continuous')
     if not 0 <= args.boot_wait <= 600 or (args.boot_wait and not args.continuous):
         parser.error('--boot-wait must be 0 to 600 and requires --continuous')
+    if args.log_file and overlaps_reserved_path(args.log_file):
+        parser.error('--log-file must not use a lock or PID file path')
     if args.seconds is None:
         args.seconds = 120
     try:

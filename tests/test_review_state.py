@@ -1,0 +1,115 @@
+import unittest
+from types import SimpleNamespace
+from unittest.mock import mock_open, patch
+
+import vdx6710_fanctl as fanctl
+
+
+class StateHandlingTest(unittest.TestCase):
+    def sample(self, mode, temp):
+        rpm = 7600 if mode == fanctl.HIGH else 3600
+        return fanctl.Sample(fanctl.Frame(mode, 3, 3, (rpm,) * 6),
+                             fanctl.Topology('FORWARD', ('Good', 'Bad'),
+                                            ('FORWARD', 'FORWARD')),
+                             (temp, 40, 40))
+
+    def run_mocked(self, args, initial, later):
+        clock = [0.0]
+
+        def sleep(seconds):
+            clock[0] += seconds
+
+        def write(current, requested, observed=None):
+            # Run the real pre-write revalidation against the next mocked sample.
+            if requested == fanctl.NORMAL:
+                fanctl.revalidate_normal_request(observed)
+
+        with patch.object(fanctl.fcntl, 'flock'), \
+             patch('builtins.open', mock_open()), \
+             patch.object(fanctl, 'wait_ready', return_value=initial), \
+             patch.object(fanctl, 'read_sample', side_effect=later), \
+             patch.object(fanctl.time, 'monotonic', side_effect=lambda: clock[0]), \
+             patch.object(fanctl.time, 'sleep', side_effect=sleep), \
+             patch.object(fanctl, 'set_mode', side_effect=write) as written, \
+             patch.object(fanctl, 'emit'), \
+             patch.object(fanctl, 'report') as reported:
+            try:
+                fanctl.run_control(args)
+            finally:
+                self.writes = [call[0][:2] for call in written.call_args_list]
+                self.reports = [call[0][0] for call in reported.call_args_list]
+                self.finished = [call for call in reported.call_args_list
+                                 if call[0][0] == 'finished']
+
+    def boost_args(self, seconds=5):
+        return SimpleNamespace(boot_wait=0, boost=seconds, preset=None,
+                               seconds=120, continuous=False)
+
+    def test_n01_emergency_at_release_ends_with_error(self):
+        with self.assertRaisesRegex(fanctl.ControlError, 'ending with high cooling'):
+            self.run_mocked(self.boost_args(), self.sample(fanctl.NORMAL, 44), [
+                self.sample(fanctl.HIGH, 44),   # final sample at the deadline
+                self.sample(fanctl.HIGH, 55),   # fresh read before the normal request
+            ])
+        self.assertEqual(self.writes, [(fanctl.NORMAL, fanctl.HIGH),
+                                       (fanctl.HIGH, fanctl.NORMAL)])
+        self.assertEqual(self.finished, [])
+
+    def test_n02_deferred_release_restarts_cooling_dwell(self):
+        args = SimpleNamespace(boot_wait=0, boost=None, preset='cooling',
+                               seconds=35, continuous=False)
+        self.run_mocked(args, self.sample(fanctl.NORMAL, 46),
+                        [self.sample(fanctl.HIGH, 43)] * 5 +    # t=5..25, dwell met at 25
+                        [self.sample(fanctl.HIGH, 44),          # fresh read: deferred
+                         self.sample(fanctl.HIGH, 44),          # t=30, still above 43 C
+                         self.sample(fanctl.HIGH, 44)])         # final
+        # Only the deferred attempt at t=25; no normal request at 44 C afterwards.
+        self.assertEqual(self.writes, [(fanctl.NORMAL, fanctl.HIGH),
+                                       (fanctl.HIGH, fanctl.NORMAL)])
+        self.assertEqual(self.finished[0][1], {'boost_retained': True})
+
+    def test_n03_nos_revert_before_high_rpm_is_not_success(self):
+        with self.assertRaisesRegex(fanctl.ControlError, 'never confirmed'):
+            self.run_mocked(self.boost_args(), self.sample(fanctl.NORMAL, 44),
+                            [self.sample(fanctl.NORMAL, 44)])
+        self.assertEqual(self.finished, [])
+
+    def test_n03_confirmed_boost_still_finishes(self):
+        self.run_mocked(self.boost_args(), self.sample(fanctl.NORMAL, 44), [
+            self.sample(fanctl.HIGH, 44),
+            self.sample(fanctl.HIGH, 44),    # fresh read before the normal request
+            self.sample(fanctl.NORMAL, 44),  # normal confirmed
+        ])
+        self.assertEqual(self.writes, [(fanctl.NORMAL, fanctl.HIGH),
+                                       (fanctl.HIGH, fanctl.NORMAL)])
+        self.assertEqual(self.finished[0][1], {'boost_retained': False})
+
+    def test_n03_no_high_request_needs_no_confirmation(self):
+        args = SimpleNamespace(boot_wait=0, boost=None, preset='quiet',
+                               seconds=5, continuous=False)
+        self.run_mocked(args, self.sample(fanctl.NORMAL, 44),
+                        [self.sample(fanctl.NORMAL, 44)])
+        self.assertEqual(self.writes, [])
+        self.assertEqual(len(self.finished), 1)
+
+
+class LogPathTest(unittest.TestCase):
+    def test_n06_log_cannot_overlap_lock_or_pid_files(self):
+        for path in fanctl.RESERVED_PATHS:
+            self.assertTrue(fanctl.overlaps_reserved_path(path))
+        self.assertFalse(fanctl.overlaps_reserved_path('/var/log/vdx6710-fanctl.log'))
+
+    def test_n06_rotated_backup_cannot_overlap(self):
+        with patch.object(fanctl, 'RESERVED_PATHS', ('/var/run/test.log.1',)):
+            self.assertTrue(fanctl.overlaps_reserved_path('/var/run/test.log'))
+            self.assertFalse(fanctl.overlaps_reserved_path('/var/run/other.log'))
+
+    def test_n06_main_rejects_overlapping_log(self):
+        argv = ['vdx6710_fanctl.py', '--preset', 'quiet', '--log-file', fanctl.LOCK]
+        with patch.object(fanctl.sys, 'argv', argv), \
+             patch.object(fanctl, 'run_control') as run, \
+             patch('sys.stderr'):
+            with self.assertRaises(SystemExit) as caught:
+                fanctl.main()
+        self.assertEqual(caught.exception.code, 2)
+        run.assert_not_called()
