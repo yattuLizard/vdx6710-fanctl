@@ -98,11 +98,11 @@ class TimedFinishSpinupTest(unittest.TestCase):
         sleeps, writes = self.run_late_boost([
             self.sample(fanctl.HIGH, 46, 3600),   # deadline: still spinning up
             self.sample(fanctl.HIGH, 46, 7600),   # after the remaining grace
-            self.sample(fanctl.NORMAL, 46, 3600),  # normal confirmed
         ])
         self.assertIn(3, sleeps)
-        self.assertEqual(writes, [(fanctl.NORMAL, fanctl.HIGH),
-                                  (fanctl.HIGH, fanctl.NORMAL)])
+        # 46 C is above the cooling preset's release point, so the boost is
+        # retained at the deadline instead of being lowered.
+        self.assertEqual(writes, [(fanctl.NORMAL, fanctl.HIGH)])
 
     def test_still_slow_after_spinup_fails_without_normal_write(self):
         with self.assertRaisesRegex(fanctl.ControlError, 'High mode did not reach'):
