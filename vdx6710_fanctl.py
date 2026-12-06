@@ -510,6 +510,15 @@ def run_control(args):
         final = read_sample()
         session.observe(final)
         guard_final_temperature(session, final)
+        if (policy is not None and final.frame.mode == NORMAL and
+                policy.update(max(final.temperatures), time.monotonic())):
+            # The preset asks for cooling at the deadline: request it before
+            # ending instead of leaving the unit at normal speed.
+            emit('final_boost', temperature=max(final.temperatures), preset=args.preset)
+            session.apply(final, True, time.monotonic())
+            final = read_sample()
+            session.observe(final)
+            guard_final_temperature(session, final)
         # A boost requested shortly before the deadline gets its full spin-up
         # period before the final rotor check.
         spinup = high_monitor.spinup_remaining(final.frame, time.monotonic())

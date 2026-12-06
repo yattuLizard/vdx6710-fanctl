@@ -96,7 +96,9 @@ class StateHandlingTest(unittest.TestCase):
     def test_n08_later_reverted_request_is_not_covered_by_earlier_boost(self):
         args = SimpleNamespace(boot_wait=0, boost=None, preset='cooling',
                                seconds=35, continuous=False)
-        with self.assertRaisesRegex(fanctl.ControlError, 'never confirmed'):
+        # At the deadline the preset still wants cooling; the quick NOS revert
+        # stops the run before another request.
+        with self.assertRaisesRegex(fanctl.ControlError, 'NOS reverted the boost'):
             self.run_mocked(args, self.sample(fanctl.NORMAL, 46),
                             [self.sample(fanctl.HIGH, 43)] * 5 +  # t=5..25, confirmed at 5
                             [self.sample(fanctl.HIGH, 43),        # fresh read: release at 25
@@ -117,6 +119,40 @@ class StateHandlingTest(unittest.TestCase):
                          self.sample(fanctl.HIGH, 46),         # t=35: spinning, not yet 5 s
                          self.sample(fanctl.HIGH, 46)])        # final at 40: confirmed
         self.assertEqual(self.finished[0][1], {'boost_retained': True})
+
+    def preset_args(self, boost_only=False):
+        return SimpleNamespace(boot_wait=0, boost=None, preset='cooling',
+                               seconds=10, continuous=False, boost_only=boost_only)
+
+    def test_n04_high_condition_at_deadline_requests_boost(self):
+        for boost_only in (False, True):
+            with self.subTest(boost_only=boost_only):
+                self.run_mocked(self.preset_args(boost_only), self.sample(fanctl.NORMAL, 44), [
+                    self.sample(fanctl.NORMAL, 44),   # t=5
+                    self.sample(fanctl.NORMAL, 46),   # final at 10: above 45 C
+                    self.sample(fanctl.HIGH, 46),     # read after the final request
+                    self.sample(fanctl.HIGH, 46),     # after the spin-up period
+                ])
+                self.assertEqual(self.writes, [(fanctl.NORMAL, fanctl.HIGH)])
+                self.assertEqual(self.finished[0][1], {'boost_retained': True})
+
+    def test_n04_unconfirmed_final_boost_is_not_success(self):
+        with self.assertRaisesRegex(fanctl.ControlError, '6000 RPM'):
+            self.run_mocked(self.preset_args(), self.sample(fanctl.NORMAL, 44), [
+                self.sample(fanctl.NORMAL, 44),
+                self.sample(fanctl.NORMAL, 46),
+                self.sample(fanctl.NORMAL, 46),       # NOS reverted the final request
+            ])
+        self.assertEqual(self.writes, [(fanctl.NORMAL, fanctl.HIGH)])
+        self.assertEqual(self.finished, [])
+
+    def test_n04_below_high_condition_ends_at_normal(self):
+        self.run_mocked(self.preset_args(), self.sample(fanctl.NORMAL, 44), [
+            self.sample(fanctl.NORMAL, 44),
+            self.sample(fanctl.NORMAL, 44),           # final: below 45 C
+        ])
+        self.assertEqual(self.writes, [])
+        self.assertEqual(self.finished[0][1], {'boost_retained': False})
 
 
 class OutputFailureTest(unittest.TestCase):

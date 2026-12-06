@@ -56,16 +56,35 @@ def secure_lock_opener(path, flags):
     return fd
 
 
+def process_start(pid):
+    """Kernel start time of a process in clock ticks since boot."""
+    with open('/proc/%d/stat' % pid, 'rb') as handle:
+        # The command name may contain spaces; fields resume after its ')'.
+        fields = handle.read().rsplit(b')', 1)[1].split()
+    return int(fields[19])
+
+
+def is_service(pid, started):
+    """True if pid is still the root-owned service process that was started."""
+    if os.stat('/proc/%d' % pid).st_uid != 0:
+        return False
+    with open('/proc/%d/cmdline' % pid, 'rb') as handle:
+        if handle.read() != COMMAND_LINE:
+            return False
+    # A reused PID has a different start time even with the same command line.
+    return started is None or process_start(pid) == started
+
+
 def active_pid():
     try:
         with open(PID_FILE, opener=secure_lock_opener) as handle:
-            pid = int(handle.read())
-        if pid <= 1:
-            return None
-        with open('/proc/%d/cmdline' % pid, 'rb') as handle:
-            if handle.read() == COMMAND_LINE:
-                return pid
-    except (FileNotFoundError, ValueError, OverflowError):
+            fields = handle.read().split()
+        pid = int(fields[0])
+        # PID files written by earlier versions hold only the PID.
+        started = int(fields[1]) if len(fields) == 2 else None
+        if pid > 1 and len(fields) <= 2 and is_service(pid, started):
+            return pid
+    except (FileNotFoundError, ProcessLookupError, IndexError, ValueError, OverflowError):
         pass
     return None
 
@@ -88,10 +107,11 @@ def start():
                                  close_fds=True, start_new_session=True)
     staged_pid = None
     try:
+        started = process_start(child.pid)
         parent = trusted_directory(os.path.dirname(PID_FILE))
         fd, staged_pid = tempfile.mkstemp(prefix=NAME + '.pid.', dir=parent)
         with os.fdopen(fd, 'w') as handle:
-            handle.write('%d\n' % child.pid)
+            handle.write('%d %d\n' % (child.pid, started))
         os.rename(staged_pid, os.path.join(parent, os.path.basename(PID_FILE)))
     except OSError:
         if staged_pid is not None:
