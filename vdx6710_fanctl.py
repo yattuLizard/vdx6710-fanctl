@@ -64,6 +64,10 @@ class Interrupted(ControlError):
     pass
 
 
+class TransitionDeferred(ControlError):
+    """A normal-mode request was skipped; high cooling stays in place."""
+
+
 READ_ERRORS = (ControlError, OSError, subprocess.SubprocessError, UnicodeError)
 
 
@@ -187,19 +191,29 @@ def wait_ready(seconds):
             time.sleep(min(POLL_SECONDS, remaining))
 
 
-def set_mode(current, requested, *, observed):
-    if (current, requested) not in ((NORMAL, HIGH), (HIGH, NORMAL)):
-        raise ControlError('Unsupported fan mode transition')
-    # Refresh temperature and topology before either driver transition.
+def revalidate_normal_request(observed):
+    """Refresh temperature and topology before lowering cooling."""
     fresh = read_sample()
     check_sample(fresh)
     if fresh.topology != observed.topology:
         raise ControlError('Fan, airflow or power topology changed before the native request')
-    if fresh.frame.mode != current:
+    if fresh.frame.mode != HIGH:
         raise ControlError('Fan mode changed before the native request')
-    if requested == NORMAL and (max(fresh.temperatures) >= TEMP_LIMIT or
-                                max(fresh.temperatures) > max(observed.temperatures)):
-        raise ControlError('Temperature increased before normal-mode request; retaining high')
+    temperature = max(fresh.temperatures)
+    if temperature >= TEMP_LIMIT or temperature > max(observed.temperatures):
+        raise TransitionDeferred('Temperature increased to %d C before normal-mode request; '
+                                 'retaining high' % temperature)
+
+
+def set_mode(current, requested, *, observed=None):
+    if (current, requested) not in ((NORMAL, HIGH), (HIGH, NORMAL)):
+        raise ControlError('Unsupported fan mode transition')
+    # Only lowering cooling needs fresh telemetry; a high request must not
+    # depend on the temperature command succeeding.
+    if requested == NORMAL:
+        if observed is None:
+            raise ControlError('A normal-mode request requires an observed sample')
+        revalidate_normal_request(observed)
     frame = read_frame()
     check_frame(frame)
     if frame.mode != current:
@@ -267,7 +281,12 @@ class FanSession:
             return HIGH
         if not want_high:
             if self.owns_high:
-                set_mode(HIGH, NORMAL, observed=sample)
+                try:
+                    set_mode(HIGH, NORMAL, observed=sample)
+                except TransitionDeferred as error:
+                    # Keep the owned boost and let the next sample decide again.
+                    emit('normal_deferred', reason=str(error))
+                    return mode
                 self.owns_high = False
                 mode = NORMAL
             self.last_boost = None
@@ -357,8 +376,8 @@ def run_control(args):
         final = read_sample()
         session.observe(final)
         guard_final_temperature(session, final)
-        if session.owns_high and max(final.temperatures) <= BOOST_RETURN_MAX:
-            session.apply(final, False, time.monotonic())
+        if (session.owns_high and max(final.temperatures) <= BOOST_RETURN_MAX and
+                session.apply(final, False, time.monotonic()) == NORMAL):
             time.sleep(3)
             final = read_sample()
             session.observe(final)

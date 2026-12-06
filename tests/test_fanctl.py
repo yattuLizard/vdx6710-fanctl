@@ -153,10 +153,11 @@ class ControlTest(unittest.TestCase):
     def test_carme_uses_a_32_byte_native_request(self):
         driver = Mock()
         driver.ioctl.return_value = 0
-        with patch.object(fanctl, 'read_sample', return_value=self.normal), \
+        with patch.object(fanctl, 'read_sample') as fresh, \
              patch.object(fanctl, 'read_frame', side_effect=[self.normal.frame, self.high.frame]), \
              patch.object(fanctl, 'fcntl', driver), patch('builtins.open', mock_open()):
             fanctl.set_mode(fanctl.NORMAL, fanctl.HIGH, observed=self.normal)
+        fresh.assert_not_called()
         request, payload = driver.ioctl.call_args[0][1:]
         self.assertEqual(request, 0xc020df53)
         self.assertEqual(len(payload), 32)
