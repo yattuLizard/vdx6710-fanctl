@@ -40,6 +40,11 @@ NORMAL = 0x19
 HIGH = 0x99
 FAN_IOCTL = 0xc020df53
 RPM_FLOOR = 3000
+# Provisional guard from the one tested unit, not a vendor specification.
+HIGH_RPM_FLOOR = 6000
+HIGH_SPINUP_SECONDS = 5.0
+# Consecutive slow samples after spin-up before a running control loop stops.
+HIGH_RPM_CONFIRM_SAMPLES = 2
 TEMP_LIMIT = 55
 BOOST_RETURN_MAX = 47
 POLL_SECONDS = 5
@@ -250,6 +255,50 @@ class ThermalPolicy:
         return self.want_high
 
 
+class HighRPMMonitor:
+    """Verify all six rotors after a bounded high-mode spin-up period."""
+    def __init__(self):
+        self.high_since = None
+        self.low_samples = 0
+
+    def note_mode(self, mode, now):
+        if mode == HIGH:
+            if self.high_since is None:
+                self.high_since = now
+        else:
+            self.high_since = None
+            self.low_samples = 0
+
+    def spinup_remaining(self, frame, now):
+        """Seconds left in the spin-up grace period for a high-mode frame."""
+        self.note_mode(frame.mode, now)
+        if frame.mode != HIGH:
+            return 0
+        return max(0, HIGH_SPINUP_SECONDS - (now - self.high_since))
+
+    def observe(self, frame, now, require_confirmed=False):
+        """Check rotor speed once spin-up has elapsed.
+
+        In the control loop a single slow sample is logged and only
+        HIGH_RPM_CONFIRM_SAMPLES consecutive slow samples stop control.
+        require_confirmed (timed-run cleanup) fails on the first slow sample.
+        """
+        self.note_mode(frame.mode, now)
+        if frame.mode != HIGH:
+            return
+        if not require_confirmed and now - self.high_since < HIGH_SPINUP_SECONDS:
+            return
+        if min(frame.rpm) >= HIGH_RPM_FLOOR:
+            self.low_samples = 0
+            return
+        self.low_samples += 1
+        if require_confirmed or self.low_samples >= HIGH_RPM_CONFIRM_SAMPLES:
+            raise ControlError('High mode did not reach %d RPM on all rotors: %s' %
+                               (HIGH_RPM_FLOOR, frame.rpm))
+        emit('high_rpm_low', rpm=frame.rpm, floor=HIGH_RPM_FLOOR,
+             consecutive=self.low_samples)
+
+
 class FanSession:
     def __init__(self, initial):
         check_sample(initial)
@@ -340,6 +389,7 @@ def run_control(args):
         if args.boot_wait:
             report('boot_ready', sample, preset=args.preset)
         session = FanSession(sample)
+        high_monitor = HighRPMMonitor()
         if args.boost is not None:
             if sample.frame.mode != NORMAL or max(sample.temperatures) > BOOST_RETURN_MAX:
                 raise ControlError('Timed boost requires normal mode and at most %d C' %
@@ -359,8 +409,10 @@ def run_control(args):
             if requested != prior_request:
                 emit('target_change', requested=requested, temperature=temperature, seconds=elapsed)
                 prior_request = requested
+            high_monitor.observe(sample.frame, tick)
             # The reported tachometers and mode belong to the sample before any write.
             actual = session.apply(sample, want_high, tick)
+            high_monitor.note_mode(actual, time.monotonic())
             report('sample', sample, requested=requested, mode_after=MODE_NAMES[actual],
                    seconds=elapsed, preset=args.preset)
             if temperature >= TEMP_LIMIT:
@@ -376,6 +428,15 @@ def run_control(args):
         final = read_sample()
         session.observe(final)
         guard_final_temperature(session, final)
+        # A boost requested shortly before the deadline gets its full spin-up
+        # period before the final rotor check.
+        spinup = high_monitor.spinup_remaining(final.frame, time.monotonic())
+        if spinup > 0:
+            time.sleep(spinup)
+            final = read_sample()
+            session.observe(final)
+            guard_final_temperature(session, final)
+        high_monitor.observe(final.frame, time.monotonic(), require_confirmed=True)
         if (session.owns_high and max(final.temperatures) <= BOOST_RETURN_MAX and
                 session.apply(final, False, time.monotonic()) == NORMAL):
             time.sleep(3)
