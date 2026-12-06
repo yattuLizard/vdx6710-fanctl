@@ -1,0 +1,146 @@
+# VDX6710 Fan Control
+
+[![Tests](https://github.com/yattuLizard/vdx6710-fanctl/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/yattuLizard/vdx6710-fanctl/actions/workflows/tests.yml) [![Gitleaks](https://github.com/yattuLizard/vdx6710-fanctl/actions/workflows/gitleaks.yml/badge.svg?branch=main)](https://github.com/yattuLizard/vdx6710-fanctl/actions/workflows/gitleaks.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+[日本語](README.md) | English
+
+> [!WARNING]
+> This is an experimental, unofficial fan controller for the Brocade VDX 6710-54. It does not intentionally reduce fan speeds below the stock normal mode, but uses an undocumented driver interface that may interfere with built-in thermal management and cause overheating, hardware damage, or network outages.
+>
+> Hardware tests were limited to one device and earlier revisions. There is no independent hardware watchdog. Do not use this software on production or unattended systems.
+>
+> ---
+>
+> 本ソフトウェアはBrocade VDX 6710-54向けの非公式な実験用ファン制御プログラムです．標準回転以下への低速化は意図していませんが，非公開のドライバインターフェースを利用するため，装置標準の冷却制御と競合し，過熱，機器故障，ネットワーク障害を引き起こす可能性があります．
+>
+> 実機試験は1台の検証個体と旧版のコードに限定されています．独立したハードウェアウォッチドッグはありません．本番環境や無人運転での使用は推奨しません．
+
+Experimental temperature-based fan control for the Brocade VDX 6710-54, switching between the stock normal and high fan modes through the existing NOS driver. The original hardware tests recorded approximately 3,500–3,600 RPM in normal mode and 7,500–7,900 RPM in high mode. Platform and driver fingerprints are checked before control.
+
+## Features
+
+- Two discrete fan modes using the native driver, without intentionally reducing fan speed below stock normal mode.
+- Three temperature presets, using three temperature sensors and six rotor tachometers.
+- Optional `--boost-only` mode that leaves fan-speed reductions to NOS.
+- Platform checks, driver SHA-256 verification, rotating JSON logs, and mocked regression tests.
+
+## Documentation
+
+- [Hardware observations and driver interface (Japanese)](docs/hardware.ja.md)
+- [Continuous operation and SysV startup (Japanese)](docs/service.ja.md)
+- [Initial hardware test records](results/hardware-summary.json)
+- [Deployment and reboot verification](results/quiet-deployment.json)
+- [MIT License](LICENSE)
+
+## Hardware test results
+
+> [!NOTE]
+> The following measurements are historical results from November 27, 2026, not tests of the current controller. The boost and temperature-driven trials are recorded in [hardware-summary.json](results/hardware-summary.json); its controller SHA-256 differs from the current source. The controller and init script used in the deployment and reboot test match [the initial commit `4072492`](https://github.com/yattuLizard/vdx6710-fanctl/tree/40724926096bdab4c57b3fd8c1dcc32b9f53f86d) ([quiet-deployment.json](results/quiet-deployment.json)). Later safety changes have been tested with mocked hardware on a development PC; the current revision has not been revalidated on the switch or through a reboot.
+
+### Normal and high fan speeds
+
+![Minimum and maximum RPM across six rotors in the normal/high test](docs/images/fan-speed-measurements.svg)
+
+The historical 12-second boost test recorded approximately 3,500–3,600 RPM in normal mode and 7,500–7,900 RPM in high mode. Each range represents the minimum and maximum of six rotors.
+
+### Temperature-based control
+
+![Measured temperatures and requested mode during the cooling preset trial](docs/images/cooling-trial.svg)
+
+During the historical 180-second `cooling` trial, high mode was requested at 46°C. The normal-mode request occurred at 112.2 seconds after observations at or below 43°C for 20 seconds. The chart shows six recorded samples and the request history; dashed lines interpolate between samples rather than representing continuous raw data.
+
+The test unit had port-side exhaust, only PSU 1 powered, and both fan groups enabled. Other configurations, high-load thermal behavior, and long-term operation were not validated.
+
+## Verified platform
+
+| Item | Hardware test environment |
+| --- | --- |
+| Switch | Brocade VDX 6710-54 |
+| Firmware | NOS 4.1.3c, PowerPC Linux 2.6.34.6 |
+| Python | Device-provided Python 3.3.2 |
+| Cooling | Two combined PSU/fan FRUs, six tachometer readings |
+| Airflow and power | Port-side exhaust; PSU 1 powered, both fan groups enabled |
+
+Control requires an authorized root shell on the switch. Before writing, the controller checks the architecture, byte order, kernel release, device-tree model, character device, loaded module names, and on-disk driver SHA-256 fingerprints. The module hash check is not an attestation of the loaded kernel memory. Do not assume compatibility with other hardware or NOS versions.
+
+## Usage
+
+Copy `vdx6710_fanctl.py` to the switch. Run it **on the switch**, from the directory containing the file, not on your development PC.
+
+Read-only telemetry:
+
+```sh
+/usr/local/python/3.3.2/bin/python3 vdx6710_fanctl.py
+```
+
+This reports JSON with airflow direction, PSU state, three temperature readings and six rotor speeds. Exit code 0 is not a thermal health check.
+
+An example of a supervised finite trial, using the boost-only option to avoid explicitly requesting normal mode:
+
+```sh
+/usr/local/python/3.3.2/bin/python3 vdx6710_fanctl.py --preset quiet --seconds 120 --boost-only
+```
+
+| Option | Behavior |
+| --- | --- |
+| No arguments | Read-only status |
+| `--preset NAME` | `quiet`, `balanced`, or `cooling` |
+| `--seconds N` | Finite preset run, 5–3,600 seconds, default 120 |
+| `--boost N` | Request high mode for a finite trial, 5–30 seconds; starts only in normal mode at or below 47°C |
+| `--boost-only` | Never request normal mode; leave speed reductions to NOS |
+| `--continuous` | Run the selected preset until stopped or a fault occurs |
+| `--boot-wait N` | Startup readiness wait, 0–600 seconds; requires continuous mode |
+| `--log-file PATH` | Rotate JSON logs at 1 MiB with two backups |
+
+The preset and manual boost are mutually exclusive. Continuous mode cannot be combined with a finite preset duration. A finite run can take longer than requested because of spin-up and final verification; high mode may remain active after it ends.
+
+### Temperature presets
+
+| Preset | Request high at or above | Consider returning to normal at or below |
+| --- | ---: | ---: |
+| `quiet` | 52°C | 48°C |
+| `balanced` | 48°C | 45°C |
+| `cooling` | 45°C | 43°C |
+
+The controller polls approximately every five seconds and uses the highest of the three sensor readings. The policy requires 20 seconds of cool observations before releasing its own high-mode request. This is an experimental policy, not a vendor-validated thermal profile. With `--boost-only`, it does not issue normal-mode requests, including at timed cleanup. NOS may maintain high mode indefinitely.
+
+High-mode RPM monitoring allows five seconds for spin-up. Below 6,000 RPM on any rotor after that grace period, the first low sample is logged as `high_rpm_low`; two consecutive low samples stop the running loop. At finite cleanup, if high mode is observed, the controller waits out any remaining grace and checks the RPM in the final high-mode sample. These provisional limits come from one unit's measurements, not vendor specifications.
+
+A timed run may consider returning its own high request to normal at or below 47°C, subject to topology, temperature and preset policy checks. The preset additionally checks its release condition and cooling dwell. A fresh temperature increase can defer the reduction. Normal mode is not guaranteed at exit, and successful exit does not establish that every high request was achieved.
+
+## Safety checks and limitations
+
+- Both fan groups must be present and enabled; all six measured rotor speeds must be at least 3,000 RPM. Three valid temperature readings, at least one healthy PSU, and matching airflow directions are required.
+- On invalid observations or changes in the verified topology, control stops rather than continuing writes.
+- An already-high mode at startup is not assumed to be owned by this controller. When NOS reverts a required boost, the controller normally reasserts it only after at least 30 seconds since its previous request; an earlier revert stops control. The emergency threshold bypasses that cooldown.
+- In the regular loop and final temperature checks, the controller attempts to request high and abort at 55°C or above when it can validate the state. This is not a hardware fail-safe or a guaranteed response time.
+- The shared mode byte cannot distinguish a high request from NOS from an identical request made by this program. `--boost-only` avoids sending reductions, but does not guarantee full coordination with the native controller.
+- Known limitations remain in the current implementation: a temperature of 55°C detected during pre-reduction revalidation can be treated as a deferred reduction; deferred reductions may not restart the full cooling dwell; late native reverts or new high requests at timed cleanup may not be reflected in the exit status. Neither exit code 0 nor a `finished` event proves that all cooling requests were satisfied.
+- The temperature command has a four-second timeout, but kernel `/proc` reads and driver ioctls have no explicit execution deadline. A blocked kernel operation can prevent the polling interval or boot deadline from being met.
+- There is no independent watchdog. After a process fault, signal or OS failure, continued cooling depends on NOS and the hardware; the program does not attempt to reduce speed after an abnormal observation or signal.
+- Actual thermal transitions of the `quiet` preset, updated service behavior, other hardware units, and long-term operation are not fully hardware-validated.
+
+## Continuous operation and SysV startup
+
+The included [init script](scripts/vdx6710-fanctl.init) uses `--preset quiet --continuous --boot-wait 300` and logs to `/var/log/vdx6710-fanctl.log`. Its default is still bidirectional control, not boost-only. Automatic startup is an experimental, opt-in deployment configuration; it should not be enabled for production or unattended use.
+
+The original deployment/reboot test (initial commit) recorded automatic service startup approximately 118.2 seconds after reload confirmation. After about 181.7 seconds of operation the maximum temperature was 44°C, with group minima of 3,593 and 3,557 RPM. A simulated-temperature test on the original device verified the quiet policy's 52°C increase and 48°C / 20-second release conditions. This does not validate physical transitions or the current version.
+
+See [service.ja.md](docs/service.ja.md) for paths and service commands. A running PID or successful stop does not confirm the cooling mode or healthy temperatures; check NOS environmental telemetry independently. The root-owned control, service and logging paths must be protected. When running as root, use a trusted directory and regular log files with no untrusted owner, writable permission, symlink or extra hardlink. The controller checks the existing log and its two backups.
+
+## Logs and tests
+
+The `sample` event reports the mode and RPM before a write. The `mode_after` field records the resulting mode; the next sample provides new rotor measurements. Do not treat a successful write or mode read-back as proof of actual acceleration.
+
+Run the mocked unit tests from the repository root on a development PC:
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+The Tests workflow runs the unit suite and checks Python 3.3 syntax, embedded init-script Python, shell syntax, and JSON syntax. The Gitleaks workflow scans Git history and current files. Syntax checks do not establish runtime compatibility with Python 3.3.2; CI does not establish hardware safety.
+
+## Related project and license
+
+- [vdx6740-fanctl](https://github.com/yattuLizard/vdx6740-fanctl) — Experimental fan control for a different switch model, VDX 6740. The hardware and control strategy are different; the implementations are not interchangeable.
+- [MIT License](LICENSE) applies to the original code and documentation. This project is unofficial and does not imply vendor endorsement.

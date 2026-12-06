@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="386" viewBox="0 0 800 386" role="img" aria-labelledby="title desc">
+  <title id="title">Historical normal and high fan speeds</title>
+  <desc id="desc">Before boost: 3519–3593 RPM; High · 2 s: 7507–7857 RPM; High · 12 s: 7677–7857 RPM; After restoration: 3519–3633 RPM</desc>
+  <rect width="800" height="386" rx="12" fill="#ffffff"/>
+  <g font-family="system-ui, sans-serif" font-size="14" fill="#243247">
+    <text x="28" y="33" font-size="23" font-weight="bold">Normal and high fan speeds</text>
+    <text x="28" y="57" fill="#526175" font-size="13">Historical 12-second boost test · 27 Nov 2026 · six rotors</text>
+    <text x="180" y="84" font-weight="600" font-size="13">Fan speed (RPM)</text>
+    <text x="740" y="84" text-anchor="end" font-size="12" fill="#526175">Min – max</text>
+    <line x1="180" y1="101" x2="180" y2="314" stroke="#e2e8f0"/>
+    <text x="180" y="335" text-anchor="middle" font-size="12" fill="#526175">0</text>
+    <line x1="285" y1="101" x2="285" y2="314" stroke="#e2e8f0"/>
+    <text x="285" y="335" text-anchor="middle" font-size="12" fill="#526175">2,000</text>
+    <line x1="390" y1="101" x2="390" y2="314" stroke="#e2e8f0"/>
+    <text x="390" y="335" text-anchor="middle" font-size="12" fill="#526175">4,000</text>
+    <line x1="495" y1="101" x2="495" y2="314" stroke="#e2e8f0"/>
+    <text x="495" y="335" text-anchor="middle" font-size="12" fill="#526175">6,000</text>
+    <line x1="600" y1="101" x2="600" y2="314" stroke="#e2e8f0"/>
+    <text x="600" y="335" text-anchor="middle" font-size="12" fill="#526175">8,000</text>
+    <text x="166" y="130" text-anchor="end" font-size="14">Before boost</text>
+    <rect x="180" y="115" width="184.7475" height="20" rx="3" fill="#275da8" opacity="0.75"/>
+    <rect x="364.7475" y="115" width="3.884999999999991" height="20" fill="#275da8"/>
+    <line x1="364.7475" y1="111" x2="364.7475" y2="139" stroke="#243247" stroke-width="1.5"/>
+    <line x1="368.6325" y1="111" x2="368.6325" y2="139" stroke="#243247" stroke-width="1.5"/>
+    <text x="740" y="130" text-anchor="end" font-size="13" font-weight="600">3,519 – 3,593</text>
+    <text x="166" y="185" text-anchor="end" font-size="14">High · 2 s</text>
+    <rect x="180" y="170" width="394.11750000000006" height="20" rx="3" fill="#087f74" opacity="0.75"/>
+    <rect x="574.1175000000001" y="170" width="18.375" height="20" fill="#087f74"/>
+    <line x1="574.1175000000001" y1="166" x2="574.1175000000001" y2="194" stroke="#243247" stroke-width="1.5"/>
+    <line x1="592.4925000000001" y1="166" x2="592.4925000000001" y2="194" stroke="#243247" stroke-width="1.5"/>
+    <text x="740" y="185" text-anchor="end" font-size="13" font-weight="600">7,507 – 7,857</text>
+    <text x="166" y="240" text-anchor="end" font-size="14">High · 12 s</text>
+    <rect x="180" y="225" width="403.0425" height="20" rx="3" fill="#087f74" opacity="0.75"/>
+    <rect x="583.0425" y="225" width="9.450000000000045" height="20" fill="#087f74"/>
+    <line x1="583.0425" y1="221" x2="583.0425" y2="249" stroke="#243247" stroke-width="1.5"/>
+    <line x1="592.4925000000001" y1="221" x2="592.4925000000001" y2="249" stroke="#243247" stroke-width="1.5"/>
+    <text x="740" y="240" text-anchor="end" font-size="13" font-weight="600">7,677 – 7,857</text>
+    <text x="166" y="295" text-anchor="end" font-size="14">After restoration</text>
+    <rect x="180" y="280" width="184.7475" height="20" rx="3" fill="#275da8" opacity="0.75"/>
+    <rect x="364.7475" y="280" width="5.984999999999957" height="20" fill="#275da8"/>
+    <line x1="364.7475" y1="276" x2="364.7475" y2="304" stroke="#243247" stroke-width="1.5"/>
+    <line x1="370.73249999999996" y1="276" x2="370.73249999999996" y2="304" stroke="#243247" stroke-width="1.5"/>
+    <text x="740" y="295" text-anchor="end" font-size="13" font-weight="600">3,519 – 3,633</text>
+    <line x1="180" y1="314" x2="600" y2="314" stroke="#8292a5"/>
+    <text x="28" y="364" font-size="12" fill="#526175">Range endpoints are measured rotor minima and maxima; not averages.</text>
+  </g>
+</svg>
