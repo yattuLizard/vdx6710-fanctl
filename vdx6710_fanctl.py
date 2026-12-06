@@ -434,7 +434,11 @@ def emit(event, **data):
     except (OSError, ValueError):
         # A closed or broken stdout (for example a pipe whose reader exited).
         pass
-    logging.getLogger('vdx6710-fanctl').info(line)
+    try:
+        logging.getLogger('vdx6710-fanctl').info(line)
+    except Exception:
+        # Logging is best effort; a write that blocks cannot be caught here.
+        pass
 
 
 def report(event, sample, **fields):
@@ -514,8 +518,8 @@ def run_control(args):
                 policy.update(max(final.temperatures), time.monotonic())):
             # The preset asks for cooling at the deadline: request it before
             # ending instead of leaving the unit at normal speed.
-            emit('final_boost', temperature=max(final.temperatures), preset=args.preset)
             session.apply(final, True, time.monotonic())
+            emit('final_boost', temperature=max(final.temperatures), preset=args.preset)
             final = read_sample()
             session.observe(final)
             guard_final_temperature(session, final)
@@ -549,6 +553,12 @@ def run_control(args):
             guard_final_temperature(session, final)
             if final.frame.mode != NORMAL:
                 raise ControlError('Normal mode was not confirmed at the end of the timed run')
+        if (policy is not None and final.frame.mode != HIGH and
+                policy.update(max(final.temperatures), time.monotonic())):
+            # The last sample still calls for cooling (for example after the
+            # release or a native revert during spin-up): this is not success.
+            raise ControlError('Preset %s still requested high cooling at %d C but the fans '
+                               'ended at normal speed' % (args.preset, max(final.temperatures)))
         report('finished', final, boost_retained=session.owns_high)
 
 

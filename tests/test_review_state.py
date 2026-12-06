@@ -154,11 +154,67 @@ class StateHandlingTest(unittest.TestCase):
         self.assertEqual(self.writes, [])
         self.assertEqual(self.finished[0][1], {'boost_retained': False})
 
+    def test_r01_rise_after_final_release_is_not_success(self):
+        args = SimpleNamespace(boot_wait=0, boost=None, preset='cooling',
+                               seconds=30, continuous=False)
+        with self.assertRaisesRegex(fanctl.ControlError, 'still requested high cooling'):
+            self.run_mocked(args, self.sample(fanctl.NORMAL, 46),
+                            [self.sample(fanctl.HIGH, 44)] +       # t=5, no dwell yet
+                            [self.sample(fanctl.HIGH, 43)] * 4 +   # t=10..25, dwell from 10
+                            [self.sample(fanctl.HIGH, 43),         # final at 30: release
+                             self.sample(fanctl.HIGH, 43),         # fresh read before it
+                             self.sample(fanctl.NORMAL, 46)])      # 3 s later: hot again
+        self.assertEqual(self.writes, [(fanctl.NORMAL, fanctl.HIGH),
+                                       (fanctl.HIGH, fanctl.NORMAL)])
+        self.assertEqual(self.finished, [])
+
+    def test_r01_native_revert_during_final_spinup_is_not_success(self):
+        args = SimpleNamespace(boot_wait=0, boost=None, preset='cooling',
+                               seconds=10, continuous=False)
+        with self.assertRaisesRegex(fanctl.ControlError, 'still requested high cooling'):
+            self.run_mocked(args, self.sample(fanctl.NORMAL, 44), [
+                self.sample(fanctl.NORMAL, 44),    # t=5
+                self.sample(fanctl.HIGH, 46),      # final: NOS has boosted on its own
+                self.sample(fanctl.NORMAL, 46),    # after spin-up: NOS reverted
+            ])
+        self.assertEqual(self.writes, [])
+        self.assertEqual(self.finished, [])
+
+    def test_r02_final_boost_is_logged_after_the_request(self):
+        order = []
+        args = self.preset_args()
+        samples = [self.sample(fanctl.NORMAL, 44), self.sample(fanctl.NORMAL, 46),
+                   self.sample(fanctl.HIGH, 46), self.sample(fanctl.HIGH, 46)]
+        clock = [0.0]
+
+        def sleep(seconds):
+            clock[0] += seconds
+
+        with patch.object(fanctl.fcntl, 'flock'), \
+             patch('builtins.open', mock_open()), \
+             patch.object(fanctl, 'wait_ready', return_value=self.sample(fanctl.NORMAL, 44)), \
+             patch.object(fanctl, 'read_sample', side_effect=samples), \
+             patch.object(fanctl.time, 'monotonic', side_effect=lambda: clock[0]), \
+             patch.object(fanctl.time, 'sleep', side_effect=sleep), \
+             patch.object(fanctl, 'set_mode',
+                          side_effect=lambda *a, **k: order.append(('write',) + a[:2])), \
+             patch.object(fanctl, 'emit', side_effect=lambda event, **k: order.append(event)), \
+             patch.object(fanctl, 'report'):
+            fanctl.run_control(args)
+        write = order.index(('write', fanctl.NORMAL, fanctl.HIGH))
+        self.assertLess(write, order.index('final_boost'))
+
 
 class OutputFailureTest(unittest.TestCase):
     def test_n05_emit_survives_broken_stdout(self):
         with patch('builtins.print', side_effect=BrokenPipeError(32, 'Broken pipe')):
             fanctl.emit('status', value=1)
+
+    def test_r02_emit_survives_a_failing_logger(self):
+        logger = fanctl.logging.getLogger('vdx6710-fanctl')
+        with patch('builtins.print'), \
+             patch.object(logger, 'info', side_effect=OSError(28, 'No space left')):
+            fanctl.emit('final_boost', temperature=46)
 
     def test_n05_emergency_write_happens_before_logging(self):
         hot = fanctl.Sample(fanctl.Frame(fanctl.NORMAL, 3, 3, (3600,) * 6),

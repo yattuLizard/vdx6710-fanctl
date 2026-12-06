@@ -1,3 +1,29 @@
+# Python
 __pycache__/
 *.py[cod]
+.venv/
+venv/
+
+# Logs, including rotated backups
 *.log
+*.log.*
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Vendor binaries, firmware and captures (never commit these)
+*.ko
+*.so
+*.so.*
+*.bin
+*.img
+*.dump
+*.pcap
+*.pcapng
+firmware/
+captures/
+raw-logs/
+private/
