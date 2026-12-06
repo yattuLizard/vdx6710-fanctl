@@ -7,13 +7,13 @@
 > [!WARNING]
 > This is an experimental, unofficial fan controller for the Brocade VDX 6710-54. It does not intentionally reduce fan speeds below the stock normal mode, but uses an undocumented driver interface that may interfere with built-in thermal management and cause overheating, hardware damage, or network outages.
 >
-> Hardware tests were limited to one device and earlier revisions. There is no independent hardware watchdog. Do not use this software on production or unattended systems.
+> Hardware tests were limited to one device. Full trials used earlier revisions; the current revision received only short manual checks. There is no independent hardware watchdog. Do not use this software on production or unattended systems.
 >
 > ---
 >
 > 本ソフトウェアはBrocade VDX 6710-54向けの非公式な実験用ファン制御プログラムです．標準回転以下への低速化は意図していませんが，非公開のドライバインターフェースを利用するため，装置標準の冷却制御と競合し，過熱，機器故障，ネットワーク障害を引き起こす可能性があります．
 >
-> 実機試験は1台の検証個体と旧版のコードに限定されています．独立したハードウェアウォッチドッグはありません．本番環境や無人運転での使用は推奨しません．
+> 実機試験は1台の検証個体に限定されています．本格的な試験は旧版のコードで行い，現行版は短時間の手動確認のみです．独立したハードウェアウォッチドッグはありません．本番環境や無人運転での使用は推奨しません．
 
 Brocade VDX 6710-54のファンを筐体の温度に応じて標準と高速の2段階で切り替えるPythonプログラムです．NOS 4.1.3cの実機では標準で約3,500〜3,600 RPM，高速で約7,500〜7,900 RPMを記録しました．制御を始める前に，機種，CPLDの識別値，ドライバのハッシュを照合します．
 
@@ -35,7 +35,7 @@ Brocade VDX 6710-54のファンを筐体の温度に応じて標準と高速の2
 ## 実機試験の結果
 
 > [!NOTE]
-> 以下の実測結果は2026年11月27日の旧版の試験記録です．増速試験・温度連動試験の記録は[hardware-summary.json](results/hardware-summary.json)にあり，その制御本体のSHA-256は現行版と異なります．配備・再起動試験時の制御本体と起動スクリプトは[初回コミット `4072492`](https://github.com/yattuLizard/vdx6710-fanctl/tree/40724926096bdab4c57b3fd8c1dcc32b9f53f86d)のファイルと一致します（[quiet-deployment.json](results/quiet-deployment.json)）．その後の安全性修正はPC上の模擬テストで検証しており，最新版の実機での動作や再起動を再検証した結果ではありません．
+> 以下の実測結果は2026年11月27日の旧版の試験記録です．増速試験・温度連動試験の記録は[hardware-summary.json](results/hardware-summary.json)にあり，その制御本体のSHA-256は現行版と異なります．配備・再起動試験時の制御本体と起動スクリプトは[初回コミット `4072492`](https://github.com/yattuLizard/vdx6710-fanctl/tree/40724926096bdab4c57b3fd8c1dcc32b9f53f86d)のファイルと一致します（[quiet-deployment.json](results/quiet-deployment.json)）．その後の安全性修正はPC上の模擬テストで検証しています．現行版の実機確認は[2026年12月6日の短時間の手動確認](#2026年12月6日の短時間の手動確認)に限られ，温度連動制御や再起動は再検証していません．
 
 ### 標準／高速モードの回転数
 
@@ -50,6 +50,23 @@ Brocade VDX 6710-54のファンを筐体の温度に応じて標準と高速の2
 旧版の180秒試験では，最高温度46℃で高速を要求し，43℃以下の観測が20秒続いた112.2秒時点で標準を要求しました．グラフは保存されている6時点の測定値とモード要求の履歴です．点間の破線は補間であり，連続した生データではありません．
 
 試験条件はポート側排気，電源1のみ給電（電源2は未給電），両ファン有効です．異なる構成や高負荷時，長期運転の結果を示すものではありません．
+
+### 2026年12月6日の短時間の手動確認
+
+同じ検証個体（NOS 4.1.3c）に制御本体を一時的に配置し，シリアルコンソールから短時間の動作を確認しました．確認後は標準モードへ戻し，配置したファイルを削除しています．当日の構成は電源2基とも正常（`Good`），風向は`REVERSE`で，11月の試験とは異なります．`dff7d57`の制御本体は現行版と同じです．
+
+| 対象コミット | 確認した内容 | 結果 |
+| --- | --- | --- |
+| `fce7bd2`（制御本体SHA-256 `cb8ae55f`…） | `--boost 10` | 高速時の6ローター最小値7,039 RPM．終了後は標準へ復帰 |
+| 同上 | ログ・ロックの安全確認 | シンボリックリンクのログ，`/tmp`配下のログ，シンボリックリンクのロック，他ユーザーが書き込めるロックをすべて拒否．ファンの操作なし |
+| 同上 | 起動スクリプト | `start`・`status`・`stop`，二重起動の防止，2つ目のプロセスのロックによる拒否 |
+| 同上 | `--boost 10 --boost-only` | 終了時に高速を維持．その後120秒間，最高温度が46℃から43℃へ下がってもNOSは標準へ戻さなかった |
+| `dff7d57`（制御本体SHA-256 `79856b1b`…） | `--boost 10` | 高速時の6ローター最小値6,895 RPM．終了後は標準へ復帰 |
+| 同上 | 標準出力の読み手が途中で終了 | 増速から標準への復帰まで完了し，終了コード0 |
+| 同上 | PIDファイルと同じパスを`--log-file`に指定 | 起動前に拒否 |
+| 同上 | `--boost 10 --boost-only` | 終了時に高速を維持 |
+
+温度連動プリセットの温度遷移，再起動後の自動起動，長時間運転は現行版で再検証していません．実機のPython 3.3.2には`unittest`が含まれていないため，単体テストは実機では実行していません．
 
 ## 対応する機体
 

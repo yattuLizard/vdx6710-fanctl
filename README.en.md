@@ -7,13 +7,13 @@
 > [!WARNING]
 > This is an experimental, unofficial fan controller for the Brocade VDX 6710-54. It does not intentionally reduce fan speeds below the stock normal mode, but uses an undocumented driver interface that may interfere with built-in thermal management and cause overheating, hardware damage, or network outages.
 >
-> Hardware tests were limited to one device and earlier revisions. There is no independent hardware watchdog. Do not use this software on production or unattended systems.
+> Hardware tests were limited to one device. Full trials used earlier revisions; the current revision received only short manual checks. There is no independent hardware watchdog. Do not use this software on production or unattended systems.
 >
 > ---
 >
 > 本ソフトウェアはBrocade VDX 6710-54向けの非公式な実験用ファン制御プログラムです．標準回転以下への低速化は意図していませんが，非公開のドライバインターフェースを利用するため，装置標準の冷却制御と競合し，過熱，機器故障，ネットワーク障害を引き起こす可能性があります．
 >
-> 実機試験は1台の検証個体と旧版のコードに限定されています．独立したハードウェアウォッチドッグはありません．本番環境や無人運転での使用は推奨しません．
+> 実機試験は1台の検証個体に限定されています．本格的な試験は旧版のコードで行い，現行版は短時間の手動確認のみです．独立したハードウェアウォッチドッグはありません．本番環境や無人運転での使用は推奨しません．
 
 Experimental temperature-based fan control for the Brocade VDX 6710-54, switching between the stock normal and high fan modes through the existing NOS driver. The original hardware tests recorded approximately 3,500–3,600 RPM in normal mode and 7,500–7,900 RPM in high mode. Platform and driver fingerprints are checked before control.
 
@@ -35,7 +35,7 @@ Experimental temperature-based fan control for the Brocade VDX 6710-54, switchin
 ## Hardware test results
 
 > [!NOTE]
-> The following measurements are historical results from November 27, 2026, not tests of the current controller. The boost and temperature-driven trials are recorded in [hardware-summary.json](results/hardware-summary.json); its controller SHA-256 differs from the current source. The controller and init script used in the deployment and reboot test match [the initial commit `4072492`](https://github.com/yattuLizard/vdx6710-fanctl/tree/40724926096bdab4c57b3fd8c1dcc32b9f53f86d) ([quiet-deployment.json](results/quiet-deployment.json)). Later safety changes have been tested with mocked hardware on a development PC; the current revision has not been revalidated on the switch or through a reboot.
+> The following measurements are historical results from November 27, 2026, not tests of the current controller. The boost and temperature-driven trials are recorded in [hardware-summary.json](results/hardware-summary.json); its controller SHA-256 differs from the current source. The controller and init script used in the deployment and reboot test match [the initial commit `4072492`](https://github.com/yattuLizard/vdx6710-fanctl/tree/40724926096bdab4c57b3fd8c1dcc32b9f53f86d) ([quiet-deployment.json](results/quiet-deployment.json)). Later safety changes have been tested with mocked hardware on a development PC. The current revision received only the [short manual checks on December 6, 2026](#short-manual-checks-on-december-6-2026); temperature-linked control and reboot were not revalidated.
 
 ### Normal and high fan speeds
 
@@ -50,6 +50,23 @@ The historical 12-second boost test recorded approximately 3,500–3,600 RPM in 
 During the historical 180-second `cooling` trial, high mode was requested at 46°C. The normal-mode request occurred at 112.2 seconds after observations at or below 43°C for 20 seconds. The chart shows six recorded samples and the request history; dashed lines interpolate between samples rather than representing continuous raw data.
 
 The test unit had port-side exhaust, only PSU 1 powered, and both fan groups enabled. Other configurations, high-load thermal behavior, and long-term operation were not validated.
+
+### Short manual checks on December 6, 2026
+
+The controller was temporarily copied to the same unit (NOS 4.1.3c) and exercised briefly over the serial console. Afterwards the fans were returned to normal mode and the copied files were removed. On that day both PSUs reported `Good` and the airflow direction was `REVERSE`, which differs from the November trials. The controller in `dff7d57` is identical to the current one.
+
+| Commit | Check | Result |
+| --- | --- | --- |
+| `fce7bd2` (controller SHA-256 `cb8ae55f`…) | `--boost 10` | Minimum of six rotors in high mode: 7,039 RPM; returned to normal afterwards |
+| same | Log and lock safety | Rejected a symlinked log, a log under `/tmp`, a symlinked lock and a world-writable lock, with no fan writes |
+| same | SysV init script | `start`, `status`, `stop`, duplicate-start protection and lock rejection of a second process |
+| same | `--boost 10 --boost-only` | High mode kept at exit; NOS did not return to normal during the next 120 seconds while the maximum temperature fell from 46°C to 43°C |
+| `dff7d57` (controller SHA-256 `79856b1b`…) | `--boost 10` | Minimum of six rotors in high mode: 6,895 RPM; returned to normal afterwards |
+| same | Stdout reader exits early | Boost and return to normal completed; exit code 0 |
+| same | `--log-file` set to the PID file path | Rejected before start |
+| same | `--boost 10 --boost-only` | High mode kept at exit |
+
+Temperature transitions of the presets, startup after a reboot, and long-term operation were not revalidated with the current revision. The unit's Python 3.3.2 lacks `unittest`, so the unit tests were not run on the switch.
 
 ## Verified platform
 
