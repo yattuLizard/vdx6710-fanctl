@@ -35,7 +35,7 @@ Experimental temperature-based fan control for the Brocade VDX 6710-54, switchin
 ## Hardware test results
 
 > [!NOTE]
-> The following measurements are historical results from November 27, 2026, not tests of the current controller. The boost and temperature-driven trials are recorded in [hardware-summary.json](results/hardware-summary.json); its controller SHA-256 differs from the current source. The controller and init script used in the deployment and reboot test match [the initial commit `4072492`](https://github.com/yattuLizard/vdx6710-fanctl/tree/40724926096bdab4c57b3fd8c1dcc32b9f53f86d) ([quiet-deployment.json](results/quiet-deployment.json)). Later safety changes have been tested with mocked hardware on a development PC. The current revision received only the [short manual checks on December 6, 2026](#short-manual-checks-on-december-6-2026); reboot and long-term operation were not revalidated.
+> The following measurements are historical results from November 27, 2026, not tests of the current controller. The boost and temperature-driven trials are recorded in [hardware-summary.json](results/hardware-summary.json); its controller SHA-256 differs from the current source. The controller and init script used in the deployment and reboot test match [the initial commit `4072492`](https://github.com/yattuLizard/vdx6710-fanctl/tree/40724926096bdab4c57b3fd8c1dcc32b9f53f86d) ([quiet-deployment.json](results/quiet-deployment.json)). Later safety changes have been tested with mocked hardware on a development PC. The current revision received only the [short manual checks on December 6–7, 2026](#short-manual-checks-on-december-67-2026); reboot and long-term operation were not revalidated.
 
 ### Normal and high fan speeds
 
@@ -51,9 +51,9 @@ During the historical 180-second `cooling` trial, high mode was requested at 46�
 
 The test unit had port-side exhaust, only PSU 1 powered, and both fan groups enabled. Other configurations, high-load thermal behavior, and long-term operation were not validated.
 
-### Short manual checks on December 6, 2026
+### Short manual checks on December 6–7, 2026
 
-The controller was temporarily copied to the same unit (NOS 4.1.3c) and exercised briefly over the serial console. Afterwards the fans were returned to normal mode and the copied files were removed. On that day both PSUs reported `Good` and the airflow direction was `REVERSE`, which differs from the November trials. The controller and init script in `1de83e0` are identical to the current ones.
+The controller was temporarily copied to the same unit (NOS 4.1.3c) and exercised briefly over the serial console. Afterwards the fans were returned to normal mode and the copied files were removed. On that day both PSUs reported `Good` and the airflow direction was `REVERSE`, which differs from the November trials. The controller in `fba51f3` and the init script in `1de83e0` and later are identical to the current ones.
 
 | Commit | Check | Result |
 | --- | --- | --- |
@@ -68,6 +68,8 @@ The controller was temporarily copied to the same unit (NOS 4.1.3c) and exercise
 | `1de83e0` (controller SHA-256 `58d51ceb`…, init script `c7240109`…) | `--preset cooling --seconds 900` | Started at a 47°C maximum and requested high mode; boosted and returned to normal three times between 43°C and 47°C. NOS returned high mode to normal twice; both times more than 30 seconds had passed since the last request, so high mode was requested again. Minimum of six rotors in high mode: 6,895 RPM; ended at 44°C in normal mode with exit code 0 |
 | same | Boost at the deadline (N04) | 10-second run with only the preset decision replaced by "normal during the run, high at the deadline". High mode was requested at the deadline, 7,039 RPM confirmed on all six rotors, and the run exited with high mode retained and exit code 0 |
 | same | Init script PID check (N07) | The start time recorded in the PID file matched `/proc`. With only the start time changed, `status` reported the service as not running; a PID-only file from an earlier version was still recognized. `stop` stopped the service |
+| `fba51f3` (controller SHA-256 `d5240355`…, December 7) | Final re-check of cleanup (R01) | 10-second run with only the preset decision replaced by "high during the run, release at the deadline, then high again". Minimum of six rotors in high mode: 7,039 RPM; after the release to normal the run exited with an error (exit code 1) instead of success, with the fans at normal speed |
+| same | `--boost 10` | Minimum of six rotors in high mode: 7,039 RPM; returned to normal afterwards, exit code 0 |
 
 Startup after a reboot and long-term operation were not revalidated with the current revision. Temperature transitions of the `quiet` and `balanced` presets were not checked on the switch. The unit's Python 3.3.2 lacks `unittest`, so the unit tests were not run on the switch.
 
@@ -79,7 +81,7 @@ Startup after a reboot and long-term operation were not revalidated with the cur
 | Firmware | NOS 4.1.3c, PowerPC Linux 2.6.34.6 |
 | Python | Device-provided Python 3.3.2 |
 | Cooling | Two combined PSU/fan FRUs, six tachometer readings |
-| Airflow and power | November 2026: port-side exhaust, PSU 1 powered, both fan groups enabled. December 6, 2026: `REVERSE` airflow, both PSUs `Good`, both fan groups enabled |
+| Airflow and power | November 2026: port-side exhaust, PSU 1 powered, both fan groups enabled. December 6–7, 2026: `REVERSE` airflow, both PSUs `Good`, both fan groups enabled |
 
 Control requires an authorized root shell on the switch. Before writing, the controller checks the architecture, byte order, kernel release, device-tree model, character device, loaded module names, and on-disk driver SHA-256 fingerprints. The module hash check is not an attestation of the loaded kernel memory. Do not assume compatibility with other hardware or NOS versions.
 
