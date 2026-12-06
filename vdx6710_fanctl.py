@@ -300,8 +300,9 @@ class HighRPMMonitor:
 
 
 class FanSession:
-    def __init__(self, initial):
+    def __init__(self, initial, allow_normal=True):
         check_sample(initial)
+        self.allow_normal = allow_normal
         self.topology = initial.topology
         self.owns_high = False
         self.last_boost = None
@@ -329,7 +330,7 @@ class FanSession:
             self.last_boost = now
             return HIGH
         if not want_high:
-            if self.owns_high:
+            if self.owns_high and self.allow_normal:
                 try:
                     set_mode(HIGH, NORMAL, observed=sample)
                 except TransitionDeferred as error:
@@ -439,7 +440,7 @@ def run_control(args):
         sample = wait_ready(args.boot_wait)
         if args.boot_wait:
             report('boot_ready', sample, preset=args.preset)
-        session = FanSession(sample)
+        session = FanSession(sample, allow_normal=not getattr(args, 'boost_only', False))
         high_monitor = HighRPMMonitor()
         if args.boost is not None:
             if sample.frame.mode != NORMAL or max(sample.temperatures) > BOOST_RETURN_MAX:
@@ -494,7 +495,7 @@ def run_control(args):
         if policy is not None:
             release_allowed = release_allowed and not policy.update(
                 final_temperature, time.monotonic())
-        if (session.owns_high and release_allowed and
+        if (session.allow_normal and session.owns_high and release_allowed and
                 session.apply(final, False, time.monotonic()) == NORMAL):
             time.sleep(3)
             final = read_sample()
@@ -513,10 +514,14 @@ def main():
                        help='temporarily request high mode for 5 to 30 seconds')
     parser.add_argument('--seconds', type=int, help='preset run length (default 120 seconds)')
     parser.add_argument('--continuous', action='store_true', help='run the selected preset until stopped')
+    parser.add_argument('--boost-only', action='store_true',
+                        help='never request normal mode; leave reductions to NOS')
     parser.add_argument('--boot-wait', type=int, default=0, metavar='SECONDS',
                         help='wait for healthy startup telemetry (continuous mode only)')
     parser.add_argument('--log-file', help='append JSON events to a rotating log')
     args = parser.parse_args()
+    if args.boost_only and not (args.preset or args.boost is not None):
+        parser.error('--boost-only requires --preset or --boost')
     if args.boost is not None and not 5 <= args.boost <= 30:
         parser.error('--boost must be 5 to 30 seconds')
     if (args.seconds is not None or args.continuous) and not args.preset:
