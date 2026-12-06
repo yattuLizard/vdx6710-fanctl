@@ -91,12 +91,13 @@ Brocade VDX 6710-54のファンを筐体の温度に応じて標準と高速の2
 /usr/local/python/3.3.2/bin/python3 vdx6710_fanctl.py
 ```
 
-温度連動を試すにはプリセットを指定します．試験時間は`--seconds`で指定でき，次の例では120秒です．連続運転には`--continuous`を使います．
+温度連動を試すにはプリセットを指定します．試験時間は`--seconds`で指定でき，次の例では120秒です．状態を監視できる環境で，標準モードを明示的に要求しない`--boost-only`を付けた時間指定の試験から始めてください．
 
 ```sh
-/usr/local/python/3.3.2/bin/python3 vdx6710_fanctl.py --preset quiet --seconds 120
-/usr/local/python/3.3.2/bin/python3 vdx6710_fanctl.py --preset quiet --continuous
+/usr/local/python/3.3.2/bin/python3 vdx6710_fanctl.py --preset quiet --seconds 120 --boost-only
 ```
+
+`--boost-only`を外すと，プログラムが開始した高速運転を条件付きで標準へ戻す双方向制御になります．停止するまで運転を続けるには，`--seconds`の代わりに`--continuous`を指定します．
 
 | プリセット | 高速に切り替える温度 | 標準へ戻す温度 |
 | --- | ---: | ---: |
