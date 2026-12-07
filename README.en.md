@@ -35,7 +35,7 @@ Experimental temperature-based fan control for the Brocade VDX 6710-54, switchin
 ## Hardware test results
 
 > [!NOTE]
-> The following measurements are historical results from November 27, 2026, not tests of the current controller. The boost and temperature-driven trials are recorded in [hardware-summary.json](results/hardware-summary.json); its controller SHA-256 differs from the current source. The controller and init script used in the deployment and reboot test match [the initial commit `4072492`](https://github.com/yattuLizard/vdx6710-fanctl/tree/40724926096bdab4c57b3fd8c1dcc32b9f53f86d) ([quiet-deployment.json](results/quiet-deployment.json)). Later safety changes have been tested with mocked hardware on a development PC. The current revision received only the [short manual checks on December 6–7, 2026](#short-manual-checks-on-december-67-2026); reboot and long-term operation were not revalidated.
+> The following measurements are historical results from November 27, 2026, not tests of the current controller. The boost and temperature-driven trials are recorded in [hardware-summary.json](results/hardware-summary.json); its controller SHA-256 differs from the current source. The controller and init script used in the deployment and reboot test match [the initial commit `4072492`](https://github.com/yattuLizard/vdx6710-fanctl/tree/40724926096bdab4c57b3fd8c1dcc32b9f53f86d) ([quiet-deployment.json](results/quiet-deployment.json)). Later safety changes have been tested with mocked hardware on a development PC. The current revision received only the [short manual checks on December 6–7, 2026](#short-manual-checks-on-december-67-2026); startup after a reboot was checked, but long-term operation was not revalidated.
 
 ### Normal and high fan speeds
 
@@ -70,8 +70,11 @@ The controller was temporarily copied to the same unit (NOS 4.1.3c) and exercise
 | same | Init script PID check (N07) | The start time recorded in the PID file matched `/proc`. With only the start time changed, `status` reported the service as not running; a PID-only file from an earlier version was still recognized. `stop` stopped the service |
 | `fba51f3` (controller SHA-256 `d5240355`…, December 7) | Final re-check of cleanup (R01) | 10-second run with only the preset decision replaced by "high during the run, release at the deadline, then high again". Minimum of six rotors in high mode: 7,039 RPM; after the release to normal the run exited with an error (exit code 1) instead of success, with the fans at normal speed |
 | same | `--boost 10` | Minimum of six rotors in high mode: 7,039 RPM; returned to normal afterwards, exit code 0 |
+| same | `--preset balanced --seconds 900` | The maximum temperature stayed at 47°C, below the 48°C threshold; normal mode throughout, exit code 0. No transition to high mode occurred |
+| same | `--preset quiet --seconds 600` | The maximum temperature stayed at 47°C; normal mode throughout, exit code 0 |
+| same (init script `c7240109`…) | Startup after a reboot | Registered in `rc3.d` and rebooted with `reboot` from the root shell. About 119 seconds after confirming, the service start message appeared before the login prompt. After logging in again, the kernel boot ID had changed and the same PID was running `--preset quiet --continuous --boot-wait 300`. It logged `boot_wait` 21 times until all temperature sensors were healthy, then `boot_ready` (43°C maximum); about 470 seconds later it was still in normal mode at 46°C. The service was then stopped and removed |
 
-Startup after a reboot and long-term operation were not revalidated with the current revision. Temperature transitions of the `quiet` and `balanced` presets were not checked on the switch. The unit's Python 3.3.2 lacks `unittest`, so the unit tests were not run on the switch.
+Long-term operation was not revalidated with the current revision. The temperature never reached the `quiet` and `balanced` thresholds, so only staying in normal mode was checked; their transitions to high mode were not checked on the switch. The unit's Python 3.3.2 lacks `unittest`, so the unit tests were not run on the switch.
 
 ## Verified platform
 
@@ -141,7 +144,7 @@ A timed run may consider returning its own high request to normal at or below 47
 - The init script does not check the process start time for a PID file in the earlier PID-only format, and the race between identifying the process and sending the stop signal cannot be fully closed on this kernel.
 - The temperature command has a four-second timeout, but kernel `/proc` reads and driver ioctls have no explicit execution deadline. A blocked kernel operation can prevent the polling interval or boot deadline from being met.
 - There is no independent watchdog. After a process fault, signal or OS failure, continued cooling depends on NOS and the hardware; the program does not attempt to reduce speed after an abnormal observation or signal.
-- Actual thermal transitions of the `quiet` preset, updated service behavior, other hardware units, and long-term operation are not fully hardware-validated.
+- Actual thermal transitions of the `quiet` and `balanced` presets, other hardware units, and long-term operation are not hardware-validated. Startup of the current service after a reboot received only a short check.
 
 ## Continuous operation and SysV startup
 
