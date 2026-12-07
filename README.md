@@ -7,13 +7,13 @@
 > [!WARNING]
 > This is an experimental, unofficial fan controller for the Brocade VDX 6710-54. It does not intentionally reduce fan speeds below the stock normal mode, but uses an undocumented driver interface that may interfere with built-in thermal management and cause overheating, hardware damage, or network outages.
 >
-> Hardware tests were limited to one device. Full trials used earlier revisions; the current revision received only short manual checks. There is no independent hardware watchdog. Do not use this software on production or unattended systems.
+> Hardware tests were limited to one device. Full trials used earlier revisions; the current revision received short manual checks and one 12-hour supervised run. There is no independent hardware watchdog. Do not use this software on production or unattended systems.
 >
 > ---
 >
 > 本ソフトウェアはBrocade VDX 6710-54向けの非公式な実験用ファン制御プログラムです．標準回転以下への低速化は意図していませんが，非公開のドライバインターフェースを利用するため，装置標準の冷却制御と競合し，過熱，機器故障，ネットワーク障害を引き起こす可能性があります．
 >
-> 実機試験は1台の検証個体に限定されています．本格的な試験は旧版のコードで行い，現行版は短時間の手動確認のみです．独立したハードウェアウォッチドッグはありません．本番環境や無人運転での使用は推奨しません．
+> 実機試験は1台の検証個体に限定されています．本格的な試験は旧版のコードで行い，現行版は短時間の手動確認と，監視付きの12時間の連続運転1回のみです．独立したハードウェアウォッチドッグはありません．本番環境や無人運転での使用は推奨しません．
 
 Brocade VDX 6710-54のファンを筐体の温度に応じて標準と高速の2段階で切り替えるPythonプログラムです．NOS 4.1.3cの実機では標準で約3,500〜3,600 RPM，高速で約7,500〜7,900 RPMを記録しました．制御を始める前に，機種，CPLDの識別値，ドライバのハッシュを照合します．
 
@@ -35,7 +35,7 @@ Brocade VDX 6710-54のファンを筐体の温度に応じて標準と高速の2
 ## 実機試験の結果
 
 > [!NOTE]
-> 以下の実測結果は2026年11月27日の旧版の試験記録です．増速試験・温度連動試験の記録は[hardware-summary.json](results/hardware-summary.json)にあり，その制御本体のSHA-256は現行版と異なります．配備・再起動試験時の制御本体と起動スクリプトは[初回コミット `4072492`](https://github.com/yattuLizard/vdx6710-fanctl/tree/40724926096bdab4c57b3fd8c1dcc32b9f53f86d)のファイルと一致します（[quiet-deployment.json](results/quiet-deployment.json)）．その後の安全性修正はPC上の模擬テストで検証しています．現行版の実機確認は[2026年12月6〜7日の短時間の手動確認](#2026年12月67日の短時間の手動確認)に限られます．再起動後の自動起動は確認しましたが，長時間運転は再検証していません．
+> 以下の実測結果は2026年11月27日の旧版の試験記録です．増速試験・温度連動試験の記録は[hardware-summary.json](results/hardware-summary.json)にあり，その制御本体のSHA-256は現行版と異なります．配備・再起動試験時の制御本体と起動スクリプトは[初回コミット `4072492`](https://github.com/yattuLizard/vdx6710-fanctl/tree/40724926096bdab4c57b3fd8c1dcc32b9f53f86d)のファイルと一致します（[quiet-deployment.json](results/quiet-deployment.json)）．その後の安全性修正はPC上の模擬テストで検証しています．現行版の実機確認は[2026年12月6〜7日の手動確認](#2026年12月67日の手動確認)に限られます．再起動後の自動起動と12時間の連続運転は確認しましたが，それより長い運転や負荷時の挙動は確認していません．
 
 ### 標準／高速モードの回転数
 
@@ -51,9 +51,9 @@ Brocade VDX 6710-54のファンを筐体の温度に応じて標準と高速の2
 
 試験条件はポート側排気，電源1のみ給電（電源2は未給電），両ファン有効です．異なる構成や高負荷時，長期運転の結果を示すものではありません．
 
-### 2026年12月6〜7日の短時間の手動確認
+### 2026年12月6〜7日の手動確認
 
-同じ検証個体（NOS 4.1.3c）に制御本体を一時的に配置し，シリアルコンソールから短時間の動作を確認しました．確認後は標準モードへ戻し，配置したファイルを削除しています．当日の構成は電源2基とも正常（`Good`），風向は`REVERSE`で，11月の試験とは異なります．`fba51f3`の制御本体と，`1de83e0`以降の起動スクリプトは現行版と同じです．
+同じ検証個体（NOS 4.1.3c）に制御本体を一時的に配置し，シリアルコンソールから動作を確認しました．確認後は標準モードへ戻し，配置したファイルを削除しています．当日の構成は電源2基とも正常（`Good`），風向は`REVERSE`で，11月の試験とは異なります．`fba51f3`の制御本体と，`1de83e0`以降の起動スクリプトは現行版と同じです．
 
 | 対象コミット | 確認した内容 | 結果 |
 | --- | --- | --- |
@@ -73,8 +73,9 @@ Brocade VDX 6710-54のファンを筐体の温度に応じて標準と高速の2
 | 同上 | `--preset balanced --seconds 900` | 最高温度は終始47℃でしきい値の48℃に届かず，標準のまま終了コード0．高速への遷移は起きていない |
 | 同上 | `--preset quiet --seconds 600` | 最高温度は終始47℃，標準のまま終了コード0 |
 | 同上（起動スクリプト`c7240109`…） | 再起動後の自動起動 | `rc3.d`に登録し，rootシェルの`reboot`で再起動．確認に答えてから約119秒後，ログイン前にサービスの起動メッセージが出た．再ログイン後，カーネルの起動IDの変化と，同じPIDで`--preset quiet --continuous --boot-wait 300`が動いていることを確認．温度センサーがそろうまで`boot_wait`を21回記録したあと`boot_ready`（最高43℃）．約470秒後も標準で最高46℃．確認後にサービスを停止・削除 |
+| 同上 | サービスとして12時間の連続運転（`--preset quiet --continuous`） | 12月7日に`start`で起動し，5分ごとに計143回確認．PIDは最後まで同じで，毎回`running`．約43,300秒の運転中，5分ごとの確認で見た最高温度は49℃，高速の要求はなく，標準時の6ローター最小値3,379 RPM．エラーの記録なし．ログは1 MBで切り替わり，3ファイル合計約3.1 MBで頭打ち．終了時の常駐メモリ（VmRSS）は7,260 kB．`stop`で停止したあと削除 |
 
-長時間運転は現行版で再検証していません．`quiet`・`balanced`プリセットは温度がしきい値に届かなかったため，標準を維持することだけを確認し，高速への遷移は実機で確認していません．実機のPython 3.3.2には`unittest`が含まれていないため，単体テストは実機では実行していません．
+12時間を超える運転は現行版で確認していません．`quiet`・`balanced`プリセットは温度がしきい値に届かなかったため，標準を維持することだけを確認し，高速への遷移は実機で確認していません．実機のPython 3.3.2には`unittest`が含まれていないため，単体テストは実機では実行していません．
 
 ## 対応する機体
 
@@ -140,7 +141,7 @@ Brocade VDX 6710-54のファンを筐体の温度に応じて標準と高速の2
 - 起動スクリプトは，旧形式（PIDのみ）のPIDファイルではプロセスの起動時刻を照合しません．また，プロセスを照合してから停止シグナルを送るまでの間にPIDが再利用される競合は，このカーネルでは完全には防げません．
 - 温度取得コマンドには4秒のタイムアウトがありますが，`/proc`の読み取りおよびドライバioctlには明示的な実行期限がありません．カーネル内でブロックした場合，5秒周期や起動待ちの期限を保証できません．
 - プロセスが異常終了した場合，その時点以降に本プログラムが高速冷却を再要求することはありません．NOSの独立した環境監視が継続することを前提としており，停止時の冷却モードや自動復帰は保証しません．
-- 最新版の再起動後の自動起動は短時間確認しましたが，長時間運転や`quiet`・`balanced`の温度遷移の実機試験は行っていません．標準監視との協調，全温度域での挙動，停止・異常時の冷却状態は管理者が監視できる検証環境で確認してください．
+- 最新版の再起動後の自動起動と12時間の連続運転は確認しましたが，それより長い運転，負荷時の挙動，`quiet`・`balanced`の温度遷移の実機試験は行っていません．標準監視との協調，全温度域での挙動，停止・異常時の冷却状態は管理者が監視できる検証環境で確認してください．
 
 ## ログとテスト
 

@@ -7,13 +7,13 @@
 > [!WARNING]
 > This is an experimental, unofficial fan controller for the Brocade VDX 6710-54. It does not intentionally reduce fan speeds below the stock normal mode, but uses an undocumented driver interface that may interfere with built-in thermal management and cause overheating, hardware damage, or network outages.
 >
-> Hardware tests were limited to one device. Full trials used earlier revisions; the current revision received only short manual checks. There is no independent hardware watchdog. Do not use this software on production or unattended systems.
+> Hardware tests were limited to one device. Full trials used earlier revisions; the current revision received short manual checks and one 12-hour supervised run. There is no independent hardware watchdog. Do not use this software on production or unattended systems.
 >
 > ---
 >
 > 本ソフトウェアはBrocade VDX 6710-54向けの非公式な実験用ファン制御プログラムです．標準回転以下への低速化は意図していませんが，非公開のドライバインターフェースを利用するため，装置標準の冷却制御と競合し，過熱，機器故障，ネットワーク障害を引き起こす可能性があります．
 >
-> 実機試験は1台の検証個体に限定されています．本格的な試験は旧版のコードで行い，現行版は短時間の手動確認のみです．独立したハードウェアウォッチドッグはありません．本番環境や無人運転での使用は推奨しません．
+> 実機試験は1台の検証個体に限定されています．本格的な試験は旧版のコードで行い，現行版は短時間の手動確認と，監視付きの12時間の連続運転1回のみです．独立したハードウェアウォッチドッグはありません．本番環境や無人運転での使用は推奨しません．
 
 Experimental temperature-based fan control for the Brocade VDX 6710-54, switching between the stock normal and high fan modes through the existing NOS driver. The original hardware tests recorded approximately 3,500–3,600 RPM in normal mode and 7,500–7,900 RPM in high mode. Platform and driver fingerprints are checked before control.
 
@@ -35,7 +35,7 @@ Experimental temperature-based fan control for the Brocade VDX 6710-54, switchin
 ## Hardware test results
 
 > [!NOTE]
-> The following measurements are historical results from November 27, 2026, not tests of the current controller. The boost and temperature-driven trials are recorded in [hardware-summary.json](results/hardware-summary.json); its controller SHA-256 differs from the current source. The controller and init script used in the deployment and reboot test match [the initial commit `4072492`](https://github.com/yattuLizard/vdx6710-fanctl/tree/40724926096bdab4c57b3fd8c1dcc32b9f53f86d) ([quiet-deployment.json](results/quiet-deployment.json)). Later safety changes have been tested with mocked hardware on a development PC. The current revision received only the [short manual checks on December 6–7, 2026](#short-manual-checks-on-december-67-2026); startup after a reboot was checked, but long-term operation was not revalidated.
+> The following measurements are historical results from November 27, 2026, not tests of the current controller. The boost and temperature-driven trials are recorded in [hardware-summary.json](results/hardware-summary.json); its controller SHA-256 differs from the current source. The controller and init script used in the deployment and reboot test match [the initial commit `4072492`](https://github.com/yattuLizard/vdx6710-fanctl/tree/40724926096bdab4c57b3fd8c1dcc32b9f53f86d) ([quiet-deployment.json](results/quiet-deployment.json)). Later safety changes have been tested with mocked hardware on a development PC. The current revision received only the [manual checks on December 6–7, 2026](#manual-checks-on-december-67-2026); startup after a reboot and a 12-hour run were checked, but longer operation and behavior under load were not.
 
 ### Normal and high fan speeds
 
@@ -51,9 +51,9 @@ During the historical 180-second `cooling` trial, high mode was requested at 46�
 
 The test unit had port-side exhaust, only PSU 1 powered, and both fan groups enabled. Other configurations, high-load thermal behavior, and long-term operation were not validated.
 
-### Short manual checks on December 6–7, 2026
+### Manual checks on December 6–7, 2026
 
-The controller was temporarily copied to the same unit (NOS 4.1.3c) and exercised briefly over the serial console. Afterwards the fans were returned to normal mode and the copied files were removed. On that day both PSUs reported `Good` and the airflow direction was `REVERSE`, which differs from the November trials. The controller in `fba51f3` and the init script in `1de83e0` and later are identical to the current ones.
+The controller was temporarily copied to the same unit (NOS 4.1.3c) and exercised over the serial console. Afterwards the fans were returned to normal mode and the copied files were removed. On that day both PSUs reported `Good` and the airflow direction was `REVERSE`, which differs from the November trials. The controller in `fba51f3` and the init script in `1de83e0` and later are identical to the current ones.
 
 | Commit | Check | Result |
 | --- | --- | --- |
@@ -73,8 +73,9 @@ The controller was temporarily copied to the same unit (NOS 4.1.3c) and exercise
 | same | `--preset balanced --seconds 900` | The maximum temperature stayed at 47°C, below the 48°C threshold; normal mode throughout, exit code 0. No transition to high mode occurred |
 | same | `--preset quiet --seconds 600` | The maximum temperature stayed at 47°C; normal mode throughout, exit code 0 |
 | same (init script `c7240109`…) | Startup after a reboot | Registered in `rc3.d` and rebooted with `reboot` from the root shell. About 119 seconds after confirming, the service start message appeared before the login prompt. After logging in again, the kernel boot ID had changed and the same PID was running `--preset quiet --continuous --boot-wait 300`. It logged `boot_wait` 21 times until all temperature sensors were healthy, then `boot_ready` (43°C maximum); about 470 seconds later it was still in normal mode at 46°C. The service was then stopped and removed |
+| same | 12-hour run as a service (`--preset quiet --continuous`) | Started with `start` on December 7 and checked 143 times at 5-minute intervals. The PID never changed and every check reported `running`. Over about 43,300 seconds, the 5-minute checks saw a maximum of 49°C, no high-mode requests, a minimum of 3,379 RPM across six rotors in normal mode, and no errors. The log rotated at 1 MB and leveled off at about 3.1 MB across three files. Resident memory (VmRSS) at the end: 7,260 kB. Stopped with `stop` and removed |
 
-Long-term operation was not revalidated with the current revision. The temperature never reached the `quiet` and `balanced` thresholds, so only staying in normal mode was checked; their transitions to high mode were not checked on the switch. The unit's Python 3.3.2 lacks `unittest`, so the unit tests were not run on the switch.
+Operation beyond 12 hours was not checked with the current revision. The temperature never reached the `quiet` and `balanced` thresholds, so only staying in normal mode was checked; their transitions to high mode were not checked on the switch. The unit's Python 3.3.2 lacks `unittest`, so the unit tests were not run on the switch.
 
 ## Verified platform
 
@@ -144,7 +145,7 @@ A timed run may consider returning its own high request to normal at or below 47
 - The init script does not check the process start time for a PID file in the earlier PID-only format, and the race between identifying the process and sending the stop signal cannot be fully closed on this kernel.
 - The temperature command has a four-second timeout, but kernel `/proc` reads and driver ioctls have no explicit execution deadline. A blocked kernel operation can prevent the polling interval or boot deadline from being met.
 - There is no independent watchdog. After a process fault, signal or OS failure, continued cooling depends on NOS and the hardware; the program does not attempt to reduce speed after an abnormal observation or signal.
-- Actual thermal transitions of the `quiet` and `balanced` presets, other hardware units, and long-term operation are not hardware-validated. Startup of the current service after a reboot received only a short check.
+- Actual thermal transitions of the `quiet` and `balanced` presets, other hardware units, behavior under load, and operation beyond 12 hours are not hardware-validated. Startup of the current service after a reboot received only a short check, and continuous operation one 12-hour run.
 
 ## Continuous operation and SysV startup
 
